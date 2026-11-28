@@ -1,6 +1,6 @@
 import { PlaysetError } from "../http/index.js";
 
-/** The run was cancelled through its signal before the create request was sent. */
+/** A preview of Matches was cancelled through its signal; no further request is sent. */
 export class RunCancelledError extends PlaysetError {
   constructor(message = "Cancelled.") {
     super(message);
