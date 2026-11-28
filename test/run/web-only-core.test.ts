@@ -373,6 +373,13 @@ describe("the core entry point exports only what the web uses (X1)", () => {
     ];
     expectTypeOf<Listed["length"]>().toEqualTypeOf<22>();
   });
+
+  it("AC-11: the core does not export unlisted types such as Miss (type-level)", () => {
+    // A Miss is part of a MatchOutcome, but the web never names it, so the entry point keeps it inside.
+    // @ts-expect-error — `Miss` is not a type the core entry point exports
+    type Unlisted = import("../../src/core/index.js").Miss;
+    expectTypeOf<Unlisted>().toBeAny();
+  });
 });
 
 // ---------------------------------------------------------------- AC-12

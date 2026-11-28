@@ -1,14 +1,15 @@
 // Fakes for the steps of the run: fake setlist.fm (one Setlist) and fake Spotify (Match search,
 // creation). Nothing here touches the network. Every call is appended to one shared `events` log
 // so tests can check the order of progress reports and service calls.
-import type { Match, MatchOutcome, Miss, Performance, SetlistFmSetlist, Show } from "../../../src/core/index.js";
+import type { Match, MatchOutcome, Performance, SetlistFmSetlist, Show } from "../../../src/core/index.js";
+import type { Miss } from "../../../src/core/matching/index.js";
 import type { RunServices } from "../../../src/core/run/index.js";
 import { fixtureA } from "./setlists";
 
 export const TOKEN = "BQD-test-token";
 
-export const CREATED_PLAYLIST_ID = "7GhIjKlMnOpQrStUvWxYzA";
-export const CREATED_SHARE_URL = "https://open.spotify.com/playlist/7GhIjKlMnOpQrStUvWxYzA";
+const CREATED_PLAYLIST_ID = "7GhIjKlMnOpQrStUvWxYzA";
+const CREATED_SHARE_URL = "https://open.spotify.com/playlist/7GhIjKlMnOpQrStUvWxYzA";
 
 // ---------------------------------------------------------------- Matches (PRD 0003 shape)
 
@@ -92,28 +93,6 @@ export const P1_URIS = [
   "spotify:track:5Xak5fmy089t0FYmh3VJiY",
 ];
 
-/** E13 — "Baby, I'm Yours" matched through Barbara Lewis instead of a Miss. */
-export const fixtureRWithoutMisses: Record<string, MatchSpec> = {
-  ...fixtureR,
-  "Baby, I'm Yours": match("3Ck5mGvUo8rQ8dYQcL9w1R", "Baby, I'm Yours", "Barbara Lewis", "Baby, I'm Yours"),
-};
-
-/** The 12 Match URIs of T1 (PRD 0008 P2), in played order. */
-export const T1_URIS = [
-  "spotify:track:1d6ZfnbHbkHb1Gcz6Dcfbl",
-  "spotify:track:4LRPiXqCikLlN15c3yImP7",
-  "spotify:track:2PYNLpcbVSE1hzFg4Ofmd9",
-  "spotify:track:6Lq8ZB8b9zJ3oDTTpSPRfV",
-  "spotify:track:2x8evxqUlF0eRabbW2JBJd",
-  "spotify:track:0kqA4Fm1Jj6GdW4Ws9bNXa",
-  "spotify:track:0BxE4FqsDD1Ot4YuBXwAPp",
-  "spotify:track:4nDOavRzjNNwUcCkhnLkBX",
-  "spotify:track:5bdQGzFFHSKZtIkwfP8BaN",
-  "spotify:track:5FVd6KXrgO9B3JPmC8OPst",
-  "spotify:track:2x8evxqUlF0eRabbW2JBJd",
-  "spotify:track:2Hp4ZMWJ4D3ACvhzF6S0fM",
-];
-
 function missFor(performance: Performance): Miss {
   const miss: Record<string, unknown> = {
     kind: "miss",
@@ -133,9 +112,9 @@ function generatedMatch(performance: Performance): Match {
 
 // ---------------------------------------------------------------- fake services
 
-export type ServiceName = "getSetlist" | "createSetlistPlaylist";
+type ServiceName = "getSetlist" | "createSetlistPlaylist";
 
-export interface FakeServicesOptions {
+interface FakeServicesOptions {
   /** The Setlist returned by setlist.fm. Default: Fixture A. */
   setlist?: SetlistFmSetlist;
   /** Match outcomes by Performance title. Unknown titles get a generated Match. Default: Fixture R. */
@@ -146,7 +125,7 @@ export interface FakeServicesOptions {
   fail?: Partial<Record<ServiceName, unknown>>;
 }
 
-export interface RecordedCreate {
+interface RecordedCreate {
   show: Show;
   matches: Match[];
   options: { accessToken: string; public: boolean };

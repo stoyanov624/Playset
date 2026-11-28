@@ -7,7 +7,6 @@ import { vi } from "vitest";
 import {
   createMemorySettingsStore,
   createRunServices,
-  type ArtistCandidate,
   type SetlistFmSetlist,
 } from "../../src/core/index.js";
 
@@ -23,8 +22,6 @@ export const ARCTIC_MONKEYS_MBID = "ada7a83c-e3e1-40f1-93f9-3e73dbfd2c7c";
 export const GENESIS_UK_MBID = "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e";
 export const GENESIS_US_MBID = "2f4b1c6e-7a8d-4e9f-b0a1-c2d3e4f5a6b7";
 export const GENESIS_OWUSU_MBID = "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d";
-
-export const ARCTIC_MONKEYS: ArtistCandidate = { name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID };
 
 // ---------------------------------------------------------------- fixtures
 

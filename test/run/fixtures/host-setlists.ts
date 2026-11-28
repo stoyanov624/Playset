@@ -8,10 +8,10 @@ import {
   createRunServices,
   type Match,
   type MatchOutcome,
-  type Miss,
   type Performance,
   type SetlistFmSetlist,
 } from "../../../src/core/index.js";
+import type { Miss } from "../../../src/core/matching/index.js";
 import {
   prepareSetlist,
   previewMatches,
@@ -99,7 +99,7 @@ export function variant(setlist: SetlistFmSetlist, changes: Record<string, unkno
 }
 
 /** Spotify tracks of Fixture H, by Performance title (fake ids). */
-export const hostTracks: Record<string, ReturnType<typeof spotifyTrack>> = {
+const hostTracks: Record<string, ReturnType<typeof spotifyTrack>> = {
   Release: spotifyTrack("4xGvbS8NnKtwKw5CXGkmA9", "Release", "Pearl Jam", "Ten"),
   "Even Flow": spotifyTrack("2pN3kBT1hYiA4bBydDMYv4", "Even Flow", "Pearl Jam", "Ten"),
   Corduroy: spotifyTrack("0yA1cVWJ4UjaQvSFbJxbpb", "Corduroy", "Pearl Jam", "Vitalogy"),
@@ -248,7 +248,7 @@ export type Answer = () => Response | Promise<Response>;
 
 export const answer = (status: number, body?: unknown, headers: Record<string, string> = {}): Answer => () =>
   json(status, body, headers);
-export const emptyOk: Answer = () => new Response(null, { status: 200 });
+const emptyOk: Answer = () => new Response(null, { status: 200 });
 export const rateLimited: Answer = answer(429, { error: { status: 429, message: "API rate limit exceeded" } }, { "Retry-After": "2" });
 export const networkFailure: Answer = () =>
   Promise.reject(Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) }));

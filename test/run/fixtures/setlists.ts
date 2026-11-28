@@ -11,31 +11,16 @@ function loadShared(file: string): SetlistFmSetlist {
   return JSON.parse(readFileSync(join(sharedFixtures, file), "utf8")) as SetlistFmSetlist;
 }
 
-export const FIXTURE_A_URL =
+const FIXTURE_A_URL =
   "https://www.setlist.fm/setlist/arctic-monkeys/2025/ziggo-dome-amsterdam-netherlands-63a5e2b7.html";
-export const FIXTURE_A_SETLIST_ID = "63a5e2b7";
 export const FIXTURE_A_PLAYLIST_NAME = "Arctic Monkeys – 2025-08-23 – Amsterdam";
 
 /** PRD 0002 Fixture A (revisited by PRD 0008): 14 Performances, 2 Tapes, 1 noted song. */
 export const fixtureA = (): SetlistFmSetlist => loadShared("fixture-a-full-show.json");
 /** PRD 0008 Fixture M: Pearl Jam in Amsterdam, every kind of medley (PRD 0010 revisited: 13 Performances, 2 Tapes). */
 export const fixtureM = (): SetlistFmSetlist => loadShared("fixture-m-pearl-jam-medleys.json");
-export const FIXTURE_M_URL =
-  "https://www.setlist.fm/setlist/pearl-jam/2026/johan-cruijff-arena-amsterdam-netherlands-5bf2a3c4.html";
-export const FIXTURE_M_SETLIST_ID = "5bf2a3c4";
 export const FIXTURE_M_PLAYLIST_NAME = "Pearl Jam – 2026-07-08 – Amsterdam";
-export const fixtureMShow: Show = {
-  artist: "Pearl Jam",
-  date: "2026-07-08",
-  city: "Amsterdam",
-  venue: "Johan Cruijff ArenA",
-  url: FIXTURE_M_URL,
-};
 
-/** PRD 0002 Fixture C: no Tapes. */
-export const fixtureC = (): SetlistFmSetlist => loadShared("fixture-c-snippets-and-teases.json");
-/** PRD 0002 Fixture F: the Tape "Baba O'Riley" (The Who) played twice. */
-export const fixtureF = (): SetlistFmSetlist => loadShared("fixture-f-repeated-tape.json");
 
 export const fixtureAShow: Show = {
   artist: "Arctic Monkeys",
@@ -52,7 +37,7 @@ export function withFixtureAShow(sets: unknown, overrides: Record<string, unknow
 }
 
 /** E2 — the announced Berlin Show (no Performances yet). */
-export const E2_URL =
+const E2_URL =
   "https://www.setlist.fm/setlist/arctic-monkeys/2027/mercedes-benz-arena-berlin-germany-1bd2f5a8.html";
 export function announcedBerlinShow(): SetlistFmSetlist {
   return {
@@ -78,47 +63,11 @@ export function setlistUrlOfLength(totalLength: number): string {
 export const tooLongDescriptionSetlist = (): SetlistFmSetlist =>
   withFixtureAShow(fixtureA().sets, { url: setlistUrlOfLength(276) });
 
-/** E5 — every Performance is a Tape ("Intro"). */
-export const onlyTapeSetlist = (): SetlistFmSetlist =>
-  withFixtureAShow({ set: [{ song: [{ name: "Intro", tape: true }] }] });
-
-/** E9 — Muse in Rome, two new songs that are both Misses. */
-export function museRomeSetlist(): SetlistFmSetlist {
-  return {
-    id: "5bd3e6a0",
-    eventDate: "20-06-2026",
-    artist: { mbid: "9c9f1380-2516-4fc9-a3e6-f9f61941d090", name: "Muse" },
-    venue: {
-      id: "4bd6a3e2",
-      name: "Stadio Olimpico",
-      city: { id: "3169070", name: "Rome", country: { code: "IT", name: "Italy" } },
-    },
-    url: "https://www.setlist.fm/setlist/muse/2026/stadio-olimpico-rome-italy-5bd3e6a0.html",
-    sets: { set: [{ song: [{ name: "Untitled New Song" }, { name: "Another New Song" }] }] },
-  } as unknown as SetlistFmSetlist;
-}
-
 /** E16 — 250 Performances, none of them Tapes. */
 export const bigSetlist = (count = 250): SetlistFmSetlist =>
   withFixtureAShow({
     set: [{ song: Array.from({ length: count }, (_, i) => ({ name: `Song ${i + 1}` })) }],
   });
-
-/** E7 — Pearl Jam with a live-only Match and Muse-style Miss in one Show. */
-export function pearlJamSetlist(): SetlistFmSetlist {
-  return {
-    id: "2bd4c5a1",
-    eventDate: "05-07-2026",
-    artist: { mbid: "83b9cbe7-9857-49e2-ab8e-b57b01038103", name: "Pearl Jam" },
-    venue: {
-      id: "1bd6a7c3",
-      name: "Hyde Park",
-      city: { id: "2643743", name: "London", country: { code: "GB", name: "United Kingdom" } },
-    },
-    url: "https://www.setlist.fm/setlist/pearl-jam/2026/hyde-park-london-england-2bd4c5a1.html",
-    sets: { set: [{ song: [{ name: "Crown of Thorns" }, { name: "Untitled New Song" }, { name: "Déjà Vu" }] }] },
-  } as unknown as SetlistFmSetlist;
-}
 
 // ---------------------------------------------------------------- Artist candidates (PRD 0005)
 
