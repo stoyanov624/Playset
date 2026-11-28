@@ -6,7 +6,7 @@ Decisions with lasting weight: `docs/adr/0001-run-split-into-steps.md`, `docs/ad
 
 ## Why
 
-The CLI's prompts and flags confuse users and make mistakes easy; the web UI should guide them. The CLI stays as it is.
+The CLI's prompts and flags confuse users and make mistakes easy; the web UI should guide them. (The CLI was later removed: ADR 0003.)
 
 ## Shape
 
@@ -17,7 +17,7 @@ The CLI's prompts and flags confuse users and make mistakes easy; the web UI sho
 
 ## Host Account (ADR 0002)
 
-- Visitors never log in. Every Setlist Playlist is created **public** in the Host Account; same name and description as the CLI.
+- Visitors never log in. Every Setlist Playlist is created **public** in the Host Account; named `Artist – YYYY-MM-DD – City`, description `Setlist from setlist.fm: <url>`.
 - One Setlist Playlist per Setlist (setlist.fm id). Tapes are always left out in the web (no Tape question). If the Setlist changed since (setlist.fm version), a visitor sees a fresh preview and presses **Update playlist** — same playlist, items replaced. A recorded playlist deleted in Spotify is made again.
 - Record in SQLite (`PLAYSET_WEB_DATA`, default `./data/playset.db`): Setlist id → playlist id, setlist.fm `versionId`, created-at; an `events` table (created / updated / opened, Setlist id, Artist name, day — no IP) for usage and the daily limit; the Host token. Previews (Matches) cached per Setlist id + `versionId`; Create/Update uses the cached Matches and answers `SETLIST_CHANGED` when the `versionId` moved since the preview. One create/update at a time per Setlist; a concurrent visitor gets the same link.
 - The "one per Setlist" rule (link / Update / make again) lives in core behind an injected `SetlistPlaylistRecords`; the server only supplies the adapters, locks and limits.

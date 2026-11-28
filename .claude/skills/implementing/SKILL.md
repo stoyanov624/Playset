@@ -11,14 +11,14 @@ If you are reading this after compaction: re-read each running Slice's state fil
 - Input: Slice Ids (`NNNN-slug`) from `docs/PLAN.md`. Without Ids, the Wave = `node scripts/wave.mjs` (planned, unbuilt Slices whose dependencies are built). Show the user the plan status (built / this Wave / later) before starting.
 - Each Slice has a **brief** `docs/briefs/<Id>.md` (agreed in a planning session) and becomes a **PRD** `docs/prd/<Id>.md`. Read both fully; never deviate from the PRD's scope.
 - Read `CLAUDE.md`, `GLOSSARY.md` (the only domain vocabulary), and for web Slices `docs/phases/web-ui.md`, ADRs in `docs/adr/`, `docs/design.md`.
-- Layout: domain logic `src/core/<module>/` (front-end agnostic, everything injected); web server `src/web/server/` (Express); web client `src/web/client/` (React + Vite); API contract `src/web/shared/`; CLI `src/cli/`; tests mirror under `test/`.
+- Layout: domain logic `src/core/<module>/` (front-end agnostic, everything injected); web server `src/web/server/` (Express); web client `src/web/client/` (React + Vite); API contract `src/web/shared/`; tests mirror under `test/`.
 - Use the Agent tool for every agent; run independent agents in the background, in one message.
 
 ## Vocabulary (process only — never in `GLOSSARY.md`)
 - **Slice** — one row of `docs/PLAN.md`; one Slice = one brief = one PRD = one Worktree = one branch = one PR.
 - **Wave** — Slices that can run in parallel now: not built, and every dependency built. **Built** = its PRD on `main` says `Status: Implemented` (a `Kind: design` Slice: `docs/design.md` says `Status: Approved`).
 - **Worktree** — `.claude/worktrees/<Id>`, branch `feat/<Id>`. Each Slice's agents work only inside it.
-- **Domain** of a Slice — `core`, `server`, `client`, `shared` or `cli`, from the PRD's `Module:` line. **BE** = core/server/shared/cli; **FE** = client.
+- **Domain** of a Slice — `core`, `server`, `client` or `shared`, from the PRD's `Module:` line. **BE** = core/server/shared; **FE** = client.
 - **Feature Report** — the PR body after What / How / Result: PRD link, owned files, public API added, AC → test table, shared-file changes, review history, dismissed findings, test quality grade, design review findings (FE), remaining items.
 - **Mechanical / real conflict** — see `conflict-resolver`; real = needs a test change, an AC change, or choosing one Slice's behaviour over another's.
 
@@ -95,7 +95,7 @@ Before writing code or reviewing, every agent MUST load its domain's rules — n
 
 | Domain | Rules to read | Skills |
 |---|---|---|
-| core / cli | `CLAUDE.md` (Architecture, Product rules, External API facts), `.claude/rules/tests.md` | — |
+| core | `CLAUDE.md` (Architecture, Product rules, External API facts), `.claude/rules/tests.md` | — |
 | server | `.claude/rules/web-server.md`, `.claude/rules/web-shared.md`, `.claude/rules/tests.md` | — |
 | shared | `.claude/rules/web-shared.md`, `.claude/rules/tests.md` | — |
 | client | `.claude/rules/web-client.md`, `.claude/rules/web-shared.md`, `.claude/rules/tests.md`, `docs/design.md`, `.claude/references/impeccable/craft-floor.md` | implementers: `vercel-react-best-practices` (client rules only) |
@@ -117,7 +117,7 @@ Update the state file: Phase 1, Round 0, Clean counter 0.
 **Plan contract requirement:** a server or client Slice needs the API contract (routes, methods, zod request/response schemas, error codes) defined in `src/web/shared/` on `main` or exactly in its PRD. If vague, resolve with the user before spawning agents. The shared contract is written first; the client consumes it and never re-declares a shape.
 
 1. **Red — `test-writer`** (model: opus). Worktree, PRD, public entry point (e.g. `src/core/<module>`, `src/web/server/app`), rules files of the domain. It never reads `src/`. Order of tests:
-   - core / cli: public-API behaviour per AC → edge cases, error paths.
+   - core: public-API behaviour per AC → edge cases, error paths.
    - server: route behaviour through `createApp(fakes)` with supertest (status, body shape, each error code, no secret leaks) → adapter tests (SQLite record on `:memory:`).
    - client: screen behaviour with Testing Library + user-event against a fake API client (happy, loading, empty, each error code, keyboard) → axe check per screen.
 2. **Coverage check (you):** every AC has ≥1 test named `AC-n: …`; tests fail for the right reason (missing behaviour, not a typo or import error); only the Slice's `test/` folder touched. Else send back. Commit `test(PRD-NNNN): …`.
@@ -160,7 +160,7 @@ Re-read the state file. Increment the round. State round and clean counter, then
 
 **Severity:** Critical = bug, crash, security hole, secret leak, data loss. Important = breaks a rules file, `CLAUDE.md` product rule, or glossary term; degrades maintainability. Minor = style, naming, inconsistency without effect on correctness.
 
-#### BE reviewer (core / server / shared / cli)
+#### BE reviewer (core / server / shared)
 - Bugs, logic errors, edge cases, undefined handling, races (concurrent create/update of one Setlist Playlist)
 - Error handling: `PlaysetError` hierarchy in core; server error catalogue — generic codes, visitor-readable message/hint, nothing internal leaked
 - Security: input validated with zod, no secrets/tokens in responses or logs, CSP/helmet, rate limits, admin cookie and Host Account id check, only allowed URL prefixes
