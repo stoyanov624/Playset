@@ -1,6 +1,6 @@
 # PRD 0020 — Remove the CLI; the web app is the only front-end
 
-Status: Approved
+Status: Implemented
 Slice: 20
 Depends on: none
 Module: src/cli (deleted); src/core/{run,setlistfm,spotify-auth,settings,setlist-playlist,setlist-link} and their `test/` folders; the two `createRunServices` call sites (`src/web/server/main.ts`, `test/web/server/fixtures/harness.ts`) and the comment in `src/web/server/catalogue.ts`
