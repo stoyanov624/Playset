@@ -1,23 +1,9 @@
 /// <reference types="vitest/config" />
-import { builtinModules } from "node:module";
 import { defineConfig } from "vite";
 
-// Vite builds the CLI as a single Node ESM bundle (dist/cli.js). The web client has its own
-// build config (vite.client.config.ts); this file also holds the test setup for both.
+// The test setup for the node and client projects. The web client is built by its own config
+// (vite.client.config.ts).
 export default defineConfig({
-  build: {
-    ssr: "src/cli/index.ts",
-    target: "node22",
-    outDir: "dist",
-    emptyOutDir: true,
-    rollupOptions: {
-      external: [...builtinModules, ...builtinModules.map((m) => `node:${m}`)],
-      output: {
-        entryFileNames: "cli.js",
-        banner: "#!/usr/bin/env node",
-      },
-    },
-  },
   test: {
     globals: true,
     passWithNoTests: true,

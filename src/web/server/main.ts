@@ -65,14 +65,9 @@ function start(config: WebConfig): void {
     refresh: (refreshToken) => refreshAccessToken(spotify, { clientId, refreshToken }),
   };
   const services = createRunServices({
-    env: {},
     settings: createMemorySettingsStore({
       settings: { setlistfmApiKey: config.setlistFmApiKey, spotifyClientId: config.spotifyClientId },
     }),
-    // The Host Account logs in through the admin pages, never through a loopback login on this machine.
-    startCallbackReceiver: async () => {
-      throw new Error("The web server has no Spotify loopback login.");
-    },
   });
   const app = createApp({
     config,
