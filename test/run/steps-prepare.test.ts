@@ -6,7 +6,7 @@ import { toPerformances, type Performance, type SetlistFmSetlist } from "../../s
 import { DescriptionTooLongError } from "../../src/core/setlist-playlist";
 import { prepareSetlist } from "../../src/core/run/index.js";
 import { deferred, flush } from "./fixtures/call-recorder";
-import { ExitPromptError } from "./fixtures/fake-services";
+import { DecisionAbandonedError } from "./fixtures/fake-services";
 import {
   NIRVANA_KEPT_TITLES,
   nirvanaShow,
@@ -139,7 +139,7 @@ describe("prepareSetlist — Fixture A (R1)", () => {
   });
 
   it("AC-12: a failing decision (cancelled on the first Tape) passes on its error unchanged; no further Tape is asked", async () => {
-    const cancelled = new ExitPromptError();
+    const cancelled = new DecisionAbandonedError();
     const d = decision([{ throws: cancelled }, true]);
     let caught: unknown;
     try {
@@ -163,7 +163,7 @@ describe("prepareSetlist — Fixture A (R1)", () => {
   });
 
   it("AC-12: a decision failing on the second Tape passes on its error unchanged; the first Tape was asked, nothing more", async () => {
-    const cancelled = new ExitPromptError();
+    const cancelled = new DecisionAbandonedError();
     const d = decision([true, { throws: cancelled }]);
     const err = await prepareSetlist(fixtureA(), { keepTape: d.keepTape }).then(
       () => "resolved",
@@ -175,7 +175,7 @@ describe("prepareSetlist — Fixture A (R1)", () => {
   });
 
   it("AC-12: a decision that throws at once (not a rejected promise) is passed on as the step's rejection, unchanged", async () => {
-    const cancelled = new ExitPromptError();
+    const cancelled = new DecisionAbandonedError();
     let asked = 0;
     const keepTape = (_tape: Performance): Promise<boolean> => {
       asked++;

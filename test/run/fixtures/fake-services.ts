@@ -187,10 +187,10 @@ export function makeFakeServices(opts: FakeServicesOptions = {}, events: string[
   return { services: services as unknown as RunServices, calls, stats, events };
 }
 
-/** An error a keep-Tape decision passes on when its asker goes away (a closed question). */
-export class ExitPromptError extends Error {
-  override name = "ExitPromptError";
-  constructor(message = "User force closed the prompt with SIGINT") {
+/** An error a keep-Tape decision passes on when its caller gives up on the decision. */
+export class DecisionAbandonedError extends Error {
+  override name = "DecisionAbandonedError";
+  constructor(message = "The keep-Tape decision was abandoned") {
     super(message);
   }
 }
