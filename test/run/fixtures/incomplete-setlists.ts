@@ -73,7 +73,7 @@ const pearlJamPage1 = () => readJson(join(setlistFmFixtures, "setlists-pearl-jam
 export const PORTLAND_URL = "https://www.setlist.fm/setlist/pearl-jam/2026/moda-center-portland-or-2bf1c8e4.html";
 export const PORTLAND_PLAYLIST_NAME = "Pearl Jam – 2026-11-22 – Portland";
 
-/** L1's Latest Setlist: Portland, 3 Performances, 1 Unknown Song after #1. */
+/** The newest Pearl Jam Setlist with songs: Portland, 3 Performances, 1 Unknown Song after #1. */
 export const pearlJamPortland = (): SetlistFmSetlist => pearlJamPage1().setlist[1];
 
 export const portlandShow: Show = {
