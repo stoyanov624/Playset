@@ -8,8 +8,8 @@ export class MissingSetlistFmApiKeyError extends PlaysetError {
   constructor() {
     super("No setlist.fm API key found.", {
       hint:
-        "Get a setlist.fm API key at https://www.setlist.fm/settings/api, then either set the " +
-        'SETLISTFM_API_KEY environment variable or add "setlistfmApiKey" to your Playset settings.',
+        'Get a setlist.fm API key at https://www.setlist.fm/settings/api and pass it as "setlistfmApiKey" ' +
+        "in the settings store given to Playset.",
     });
   }
 }

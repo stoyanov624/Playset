@@ -19,6 +19,4 @@ export interface SettingsStore {
   readSpotifyTokens(): Promise<SpotifyTokens | undefined>;
   /** Replaces the cached Spotify tokens. Never writes the settings. */
   writeSpotifyTokens(tokens: SpotifyTokens): Promise<void>;
-  /** The config file the settings come from; always undefined, since settings live only in memory. */
-  readonly configFilePath?: string;
 }

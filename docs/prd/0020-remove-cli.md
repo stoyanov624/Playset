@@ -80,7 +80,7 @@ Words from earlier PRDs keep their meanings: "exact match" (PRD 0005 AC-12), "me
   - **Types:** `ArtistCandidate`, `ArtistCandidates`, `CreateOrUpdateResult`, `HostPlaylistServices`, `IncompleteStatus`, `Match`, `MatchOutcome`, `MatchPreview`, `NotAdded`, `Performance`, `PreparedSetlist`, `PrepareSetlistOptions`, `PreviewRow`, `RunServices`, `SetlistBrowsingServices`, `SetlistFmSetlist`, `SetlistPlaylistRecord`, `SetlistPlaylistRecords`, `SetlistSummaryPage`, `Show`, `SpotifyAccount`, `TokenGrant`.
 
   Every exported class whose name ends in "Error" is a subclass of `PlaysetError`.
-- **AC-12** — *Settings live only in memory.* Given the core, then the `SettingsStore` seam has only its memory adapter; there is no file adapter, no default config directory and no environment reading. The memory settings store's existing tests pass unchanged.
+- **AC-12** — *Settings live only in memory.* Given the core, then the `SettingsStore` seam has only its memory adapter; there is no file adapter, no default config directory and no environment reading. The memory settings store's existing tests pass unchanged, except its test of the always-empty config file path, which is deleted with the field (user decision in review).
 
 ### The web app is unchanged
 
@@ -372,7 +372,7 @@ The historical PRDs are not edited; this list is their record. There is no PRD 0
 
 ## Decisions
 
-- **D1 — `MissingSetlistFmApiKeyError` keeps its wording (answers the brief's open question).** The error stays and is still raised before any request (AC-3, AC-10). Its message and hint are not changed and are no longer tested: the web server checks the key at start-up (PRD 0016 config) and maps this error to E-25 without its wording, so a Visitor never sees it. Rewording it for the web would be a change with no observable effect.
+- **D1 — `MissingSetlistFmApiKeyError` stays, with a hint that names only the settings store (answers the brief's open question; reworded in review by user decision).** The error is still raised before any request (AC-3, AC-10). Its hint no longer names the environment variable or config file, which the core no longer reads; the wording is not tested, because the web server checks the key at start-up (PRD 0016 config) and maps this error to E-25 without its wording, so a Visitor never sees it.
 - **D2 — Ports go through the steps, not through internals.** The normalisation table is tested through `findArtists` on a fake search, not through the internal name comparison, so the test checks what the web sees (`autoPick`).
 - **D3 — The keep-Tape decision stays in the prepare step** (Non-goals). Ported medley and "+" examples keep their original Tape answers, so the examples stay byte-for-byte the old ones.
 

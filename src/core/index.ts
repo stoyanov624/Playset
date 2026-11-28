@@ -37,7 +37,6 @@ export {
   SpotifySearchRateLimitError,
   type Match,
   type MatchOutcome,
-  type Miss,
 } from "./matching/index.js";
 export {
   RateLimitError,

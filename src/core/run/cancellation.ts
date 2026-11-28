@@ -2,7 +2,7 @@
 // RunCancelledError and lets no further service call through; late answers are ignored.
 import { RunCancelledError } from "./errors.js";
 
-/** Ends the run (or step) at once when the signal has already aborted. */
+/** Ends the step at once when the signal has already aborted. */
 export function throwIfCancelled(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw new RunCancelledError();
 }
