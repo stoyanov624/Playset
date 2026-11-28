@@ -1,23 +1,19 @@
 // Shared fixtures and fakes for the setlistfm tests (PRD 0005).
 // Response shapes follow the setlist.fm REST API 1.0 as given in the PRD examples.
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { vi } from "vitest";
-import type { SetlistFmSetlist } from "../../src/core/performances";
-import { createSetlistFmClient, type ArtistCandidate, type ArtistChooser } from "../../src/core/setlistfm";
-
-export type Env = Record<string, string | undefined>;
+import {
+  createMemorySettingsStore,
+  createRunServices,
+  type ArtistCandidate,
+  type SetlistFmSetlist,
+} from "../../src/core/index.js";
 
 // ---------------------------------------------------------------- constants
 
 export const API_KEY = "sfm-test-key-0f3c9a";
-export const ENV_KEY = "sfm-env-key-111";
-export const FILE_KEY = "sfm-file-key-222";
-export const SPOTIFY_CLIENT_ID = "3f9a0c2e7b4d4e1f8a6b5c4d3e2f1a0b";
-export const CONFIG_FILE = "config.json";
 export const API_BASE = "https://api.setlist.fm/rest/1.0";
 
 /** Clock start used in the PRD examples. */
@@ -187,45 +183,18 @@ export function makeFakes(script: ResponseFactory[] = []) {
 
 export type Fakes = ReturnType<typeof makeFakes>;
 
-/** A client with the test key in the environment and the given fakes. */
-export function makeClient(fakes: Fakes, opts: { env?: Env; configDir?: string } = {}) {
-  return createSetlistFmClient({
+/**
+ * The real setlist.fm services the core builds (createRunServices) over the given fakes, with the
+ * setlist.fm key in a memory settings store. `apiKey: null` builds them with an empty store.
+ */
+export function makeClient(fakes: Fakes, opts: { apiKey?: string | null } = {}) {
+  const apiKey = opts.apiKey === undefined ? API_KEY : opts.apiKey;
+  return createRunServices({
     fetch: fakes.fetch,
     sleep: fakes.sleep,
     now: fakes.now,
-    env: opts.env ?? { SETLISTFM_API_KEY: API_KEY },
-    ...(opts.configDir === undefined ? {} : { configDir: opts.configDir }),
+    settings: createMemorySettingsStore(apiKey === null ? undefined : { settings: { setlistfmApiKey: apiKey } }),
   });
-}
-
-// ---------------------------------------------------------------- fake chooser
-
-/** A chooser that picks the candidate at `index`, or cancels when `index` is null. */
-export function makeChooser(index: number | null = 0) {
-  const calls: ArtistCandidate[][] = [];
-  const chooser: ArtistChooser = vi.fn(async (candidates: ArtistCandidate[]) => {
-    calls.push(candidates.map((c) => ({ ...c })));
-    if (index === null) return null;
-    const picked = candidates[index];
-    if (!picked) throw new Error(`Fake chooser: no candidate at ${index}`);
-    return picked;
-  });
-  return { chooser, calls };
-}
-
-// ---------------------------------------------------------------- temp config dir
-
-export async function makeTempRoot(): Promise<string> {
-  return mkdtemp(join(tmpdir(), "playset-test-"));
-}
-
-export async function removeTempRoot(root: string): Promise<void> {
-  await rm(root, { recursive: true, force: true });
-}
-
-export async function writeConfigFile(configDir: string, content: string): Promise<void> {
-  await mkdir(configDir, { recursive: true });
-  await writeFile(join(configDir, CONFIG_FILE), content);
 }
 
 // ---------------------------------------------------------------- errors

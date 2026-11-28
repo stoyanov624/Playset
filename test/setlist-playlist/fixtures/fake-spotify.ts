@@ -1,7 +1,6 @@
 /**
  * Hand-written fakes and fixtures for the Setlist Playlist tests (PRD 0006).
- * Shapes follow Spotify's Web API (`GET /v1/me/playlists`, `POST /v1/me/playlists`,
- * `POST /v1/playlists/{id}/items`) and PRD 0002's Show details / PRD 0003's Match.
+ * Shapes follow Spotify's Web API (`POST /v1/me/playlists`, `POST /v1/playlists/{id}/items`) and PRD 0002's Show details / PRD 0003's Match.
  */
 import type { Match } from "../../../src/core/matching";
 import type { Show } from "../../../src/core/performances";
@@ -70,42 +69,6 @@ export function createdPlaylistBody(id: string, opts: { withExternalUrls?: boole
 }
 
 export const SNAPSHOT = { snapshot_id: "AAAAAgAAAAA" };
-
-function playlistItem(id: string, name: string) {
-  return { id, name, external_urls: { spotify: `https://open.spotify.com/playlist/${id}` } };
-}
-
-/** E3 — page 1 of the user's playlists. */
-export const e3Page1 = {
-  href: "https://api.spotify.com/v1/me/playlists?offset=0&limit=50",
-  limit: 50,
-  offset: 0,
-  total: 53,
-  next: "https://api.spotify.com/v1/me/playlists?offset=50&limit=50",
-  previous: null,
-  items: [
-    playlistItem("37i9dQZF1DXcBWIGoYBM5M", "Today's Top Hits"),
-    playlistItem("1AbCdEfGhIjKlMnOpQrStU", "Arctic Monkeys – 2025-08-23 – Amsterdam"),
-    null,
-    playlistItem("2BcDeFgHiJkLmNoPqRsTuV", "arctic monkeys – 2025-08-23 – amsterdam"),
-    playlistItem("3CdEfGhIjKlMnOpQrStUvW", "Arctic Monkeys - 2025-08-23 - Amsterdam"),
-  ],
-};
-
-/** E3 — page 2 (last) of the user's playlists. */
-export const e3Page2 = {
-  href: "https://api.spotify.com/v1/me/playlists?offset=50&limit=50",
-  limit: 50,
-  offset: 50,
-  total: 53,
-  next: null,
-  previous: "https://api.spotify.com/v1/me/playlists?offset=0&limit=50",
-  items: [
-    playlistItem("4DeFgHiJkLmNoPqRsTuVwX", "Arctic Monkeys – 2025-08-23 – Amsterdam "),
-    { id: "5EfGhIjKlMnOpQrStUvWxY" },
-    playlistItem("6FgHiJkLmNoPqRsTuVwXyZ", "Arctic Monkeys – 2025-08-24 – Amsterdam"),
-  ],
-};
 
 export interface RecordedRequest {
   url: string;

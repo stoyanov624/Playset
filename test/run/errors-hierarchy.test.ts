@@ -16,7 +16,7 @@ describe("core errors — one base class", () => {
     expect(typeof exported.PlaysetError).toBe("function");
   });
 
-  for (const name of ["SetlistLinkError", "RunInputError", "RunCancelledError"]) {
+  for (const name of ["SetlistLinkError", "RunCancelledError"]) {
     it(`the core exports ${name}`, () => {
       expect(typeof exported[name]).toBe("function");
     });
@@ -33,7 +33,7 @@ describe("core errors — one base class", () => {
     });
   }
 
-  for (const name of ["SetlistLinkError", "RunInputError", "RunCancelledError"]) {
+  for (const name of ["SetlistLinkError", "RunCancelledError"]) {
     it(`${name} (named explicitly) is a subclass of PlaysetError`, () => {
       const ErrorClass = exported[name] as { prototype: unknown } | undefined;
       const base = exported.PlaysetError as abstract new (...args: never[]) => unknown;
@@ -41,10 +41,8 @@ describe("core errors — one base class", () => {
     });
   }
 
-  it("a RunCancelledError and a RunInputError are named after their class", () => {
-    const RunInputError = exported.RunInputError as new (message: string) => Error;
+  it("a RunCancelledError is named after its class", () => {
     const RunCancelledError = exported.RunCancelledError as new (message?: string) => Error;
-    expect(new RunInputError("Please give a setlist.fm link or an Artist name.").name).toBe("RunInputError");
     expect(new RunCancelledError().name).toBe("RunCancelledError");
   });
 });

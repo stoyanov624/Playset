@@ -1,67 +1,24 @@
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   CODE_CHALLENGE_METHOD,
   buildAuthorizeUrl,
   computeCodeChallenge,
   generateCodeVerifier,
   generateState,
-  getAccessToken,
 } from "../../src/core/spotify-auth";
 import {
   AUTHORIZE_ENDPOINT,
   CLIENT_ID,
   DEFAULT_REDIRECT_URI,
-  NOW,
   RFC_CHALLENGE,
   RFC_VERIFIER,
   SCOPE,
   STATE,
   base64urlSha256,
-  codeExchangeSuccess,
-  makeFakeFetch,
-  makeFakeLoginHooks,
-  makeTempRoot,
-  removeTempRoot,
 } from "./helpers";
 
 const VERIFIER_PATTERN = /^[A-Za-z0-9\-._~]{43,128}$/;
 const URL_SAFE_STATE_PATTERN = /^[A-Za-z0-9\-._~]{16,}$/;
-
-let root: string;
-
-beforeEach(async () => {
-  root = await makeTempRoot();
-});
-
-afterEach(async () => {
-  await removeTempRoot(root);
-});
-
-/** Runs two full logins (each in a fresh config dir) and returns what was sent to Spotify. */
-async function runTwoLogins() {
-  const runs: Array<{ verifier: string | null; state: string | null; challenge: string | null }> = [];
-  for (const name of ["first", "second"]) {
-    const { fetch, requests } = makeFakeFetch([codeExchangeSuccess]);
-    const hooks = makeFakeLoginHooks();
-    await getAccessToken({
-      configDir: join(root, name),
-      env: { SPOTIFY_CLIENT_ID: CLIENT_ID },
-      fetch,
-      sleep: async () => {},
-      now: () => NOW,
-      openAuthorizeUrl: hooks.openAuthorizeUrl,
-      startCallbackReceiver: hooks.startCallbackReceiver,
-    });
-    const authorize = new URL(hooks.openedUrls[0]!);
-    runs.push({
-      verifier: requests[0]!.body.get("code_verifier"),
-      state: authorize.searchParams.get("state"),
-      challenge: authorize.searchParams.get("code_challenge"),
-    });
-  }
-  return runs;
-}
 
 describe("PKCE code verifier", () => {
   it("AC-7: the code verifier is 43-128 unreserved characters", async () => {
@@ -75,13 +32,6 @@ describe("PKCE code verifier", () => {
     const verifiers = new Set<string>();
     for (let i = 0; i < 20; i++) verifiers.add(await generateCodeVerifier());
     expect(verifiers.size).toBe(20);
-  });
-
-  it("AC-7: two logins in a row send two different valid code verifiers", async () => {
-    const [first, second] = await runTwoLogins();
-    expect(first!.verifier).toMatch(VERIFIER_PATTERN);
-    expect(second!.verifier).toMatch(VERIFIER_PATTERN);
-    expect(first!.verifier).not.toBe(second!.verifier);
   });
 });
 
@@ -100,13 +50,6 @@ describe("PKCE code challenge", () => {
       expect(challenge).not.toMatch(/[=+/]/);
     }
   });
-
-  it("AC-8: the challenge sent in the authorize URL is the S256 challenge of the verifier sent to the token endpoint", async () => {
-    const runs = await runTwoLogins();
-    for (const run of runs) {
-      expect(run.challenge).toBe(base64urlSha256(run.verifier!));
-    }
-  });
 });
 
 describe("state", () => {
@@ -120,13 +63,6 @@ describe("state", () => {
     const states = new Set<string>();
     for (let i = 0; i < 20; i++) states.add(await generateState());
     expect(states.size).toBe(20);
-  });
-
-  it("AC-9: two logins in a row send two different valid states", async () => {
-    const [first, second] = await runTwoLogins();
-    expect(first!.state).toMatch(URL_SAFE_STATE_PATTERN);
-    expect(second!.state).toMatch(URL_SAFE_STATE_PATTERN);
-    expect(first!.state).not.toBe(second!.state);
   });
 });
 

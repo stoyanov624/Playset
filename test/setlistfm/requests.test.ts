@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  ArtistChoiceCancelledError,
-  ArtistNotFoundError,
-  NoSetlistError,
   SetlistFmRateLimitError,
   SetlistFmRequestError,
   SetlistNotFoundError,
@@ -10,21 +7,16 @@ import {
 import {
   API_BASE,
   API_KEY,
-  ARCTIC_MONKEYS,
   T0,
   captureError,
-  emptySetlistsPage,
   errorText,
   forbidden,
-  loadFixture,
   loadFixtureA,
-  makeChooser,
   makeClient,
   makeFakes,
   networkFailure,
   notFound,
   ok,
-  paths,
   serverError,
   serviceUnavailable,
   tooManyRequests,
@@ -47,22 +39,6 @@ describe("requests to setlist.fm", () => {
     expect(req.headers.get("accept-language")).toBe("en");
   });
 
-  it("AC-5: Artist search and setlist pages go to https://api.setlist.fm/rest/1.0/ with the same method and headers", async () => {
-    const fakes = makeFakes([
-      ok(loadFixture("search-arctic-monkeys.json")),
-      ok(loadFixture("setlists-arctic-monkeys-p1.json")),
-    ]);
-    const { chooser } = makeChooser(0);
-    await makeClient(fakes).findLatestSetlistByArtistName("Arctic Monkeys", chooser);
-    expect(fakes.requests).toHaveLength(2);
-    for (const req of fakes.requests) {
-      expect(req.url.startsWith(`${API_BASE}/`)).toBe(true);
-      expect(req.method).toBe("GET");
-      expect(req.headers.get("x-api-key")).toBe(API_KEY);
-      expect(req.headers.get("accept")).toBe("application/json");
-      expect(req.headers.get("accept-language")).toBe("en");
-    }
-  });
 });
 
 describe("throttling", () => {
@@ -71,18 +47,6 @@ describe("throttling", () => {
     await makeClient(fakes).getSetlist(SETLIST_ID);
     expect(fakes.requests[0]!.at).toBe(T0);
     expect(fakes.sleeps.reduce((a, b) => a + b, 0)).toBe(0);
-  });
-
-  it("AC-6: a search followed by two pages of setlists start at t+0, t+500 and t+1000 ms", async () => {
-    const fakes = makeFakes([
-      ok(loadFixture("search-arctic-monkeys.json")),
-      ok(emptySetlistsPage(1, 1047)),
-      ok({ type: "setlists", itemsPerPage: 20, page: 2, total: 1047, setlist: [loadFixtureA()] }),
-    ]);
-    const { chooser } = makeChooser(0);
-    await makeClient(fakes).findLatestSetlistByArtistName("Arctic Monkeys", chooser);
-    expect(fakes.requests.map((r) => r.at - T0)).toEqual([0, 500, 1000]);
-    expect(fakes.sleep).toHaveBeenCalled();
   });
 
   it("AC-6: several fetches by id on one client each start at least 500 ms after the previous one", async () => {
@@ -181,22 +145,6 @@ describe("rate limit (HTTP 429)", () => {
     expect(fakes.sleeps.filter((ms) => ms === 1000)).toHaveLength(3);
   });
 
-  it("AC-8: when a retry succeeds, its result is used as if the first request had succeeded", async () => {
-    const search = loadFixture("search-arctic-monkeys.json");
-    const page = loadFixture("setlists-arctic-monkeys-p1.json");
-    const fakes = makeFakes([tooManyRequests("1"), tooManyRequests("1"), ok(search), ok(page)]);
-    const { chooser } = makeChooser(0);
-    const result = await makeClient(fakes).findLatestSetlistByArtistName("Arctic Monkeys", chooser);
-    expect(result.artist).toEqual(ARCTIC_MONKEYS);
-    expect(result.setlist).toEqual(page.setlist[2]);
-    expect(paths(fakes.requests)).toEqual([
-      "/rest/1.0/search/artists",
-      "/rest/1.0/search/artists",
-      "/rest/1.0/search/artists",
-      `/rest/1.0/artist/${ARCTIC_MONKEYS.mbid}/setlists`,
-    ]);
-  });
-
   it("AC-8: retries also respect the 500 ms spacing (Retry-After: 0)", async () => {
     const fakes = makeFakes([tooManyRequests("0"), tooManyRequests("0"), ok(loadFixtureA())]);
     await makeClient(fakes).getSetlist(SETLIST_ID);
@@ -231,15 +179,6 @@ describe("other failures", () => {
     const err = await captureError(makeClient(fakes).getSetlist(SETLIST_ID));
     expect(err).toBeInstanceOf(SetlistFmRequestError);
     expect((err as SetlistFmRequestError).status).toBeUndefined();
-    expect(fakes.requests).toHaveLength(1);
-  });
-
-  it("AC-9: HTTP 500 to the Artist search raises a request error and the chooser is not called", async () => {
-    const fakes = makeFakes([serverError]);
-    const { chooser } = makeChooser(0);
-    const err = await captureError(makeClient(fakes).findArtist("Arctic Monkeys", chooser));
-    expect(err).toBeInstanceOf(SetlistFmRequestError);
-    expect(chooser).not.toHaveBeenCalled();
     expect(fakes.requests).toHaveLength(1);
   });
 
@@ -281,22 +220,10 @@ describe("the API key never leaks into errors", () => {
     fakes = makeFakes([notFound]);
     out.push(["setlist not found", await captureError(makeClient(fakes).getSetlist("deadbeef"))]);
 
-    fakes = makeFakes([ok(loadFixture("search-genesis.json"))]);
-    out.push(["cancelled", await captureError(makeClient(fakes).findArtist("Genesis", makeChooser(null).chooser))]);
-
-    fakes = makeFakes([notFound]);
-    out.push([
-      "Artist not found",
-      await captureError(makeClient(fakes).findArtist("Xyzzq Nonexistent", makeChooser(0).chooser)),
-    ]);
-
-    fakes = makeFakes([notFound]);
-    out.push(["no Setlist", await captureError(makeClient(fakes).findLatestSetlist(ARCTIC_MONKEYS))]);
-
     return out;
   }
 
-  it("AC-11: rate-limit, request, not-found, cancelled, Artist-not-found and no-Setlist errors never contain the API key", async () => {
+  it("AC-11: rate-limit, request and not-found errors never contain the API key", async () => {
     const errors = await errorsFor();
     const expectedTypes = [
       SetlistFmRateLimitError,
@@ -304,9 +231,6 @@ describe("the API key never leaks into errors", () => {
       SetlistFmRequestError,
       SetlistFmRequestError,
       SetlistNotFoundError,
-      ArtistChoiceCancelledError,
-      ArtistNotFoundError,
-      NoSetlistError,
     ];
     errors.forEach(([label, err], i) => {
       expect(err, label).toBeInstanceOf(expectedTypes[i]!);

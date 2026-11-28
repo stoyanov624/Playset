@@ -324,11 +324,7 @@ export function makeHostSpotify(opts: HostSpotifyOptions = {}) {
     fetch: http.fetch,
     sleep: clock.sleep,
     now: clock.now,
-    env: {},
     settings: createMemorySettingsStore(),
-    startCallbackReceiver: async () => {
-      throw new Error("no login expected");
-    },
   });
   const isSearch = (r: RecordedRequest) => r.url.pathname === "/v1/search";
   return {

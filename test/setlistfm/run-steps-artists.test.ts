@@ -1,11 +1,11 @@
 // The setlist.fm steps of the run, driven through the real setlist.fm client with a scripted fake
-// fetch (no network): find Artists (AC-1 to AC-3), get a Setlist (AC-9) and find the Latest Setlist
-// (AC-10). The client the core builds is passed as the steps' services.
+// fetch (no network): find Artists (AC-1 to AC-3) and get a Setlist (AC-9). The services the core
+// builds are passed as the steps' services.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { findArtists, findLatestSetlist, getSetlist } from "../../src/core/run/index.js";
+import { describe, expect, it } from "vitest";
+import { findArtists, getSetlist } from "../../src/core/run/index.js";
 import {
   ArtistNotFoundError,
   MissingSetlistFmApiKeyError,
@@ -21,21 +21,17 @@ import {
   captureError,
   errorText,
   loadFixture,
-  makeChooser,
   makeClient,
   makeFakes,
-  makeTempRoot,
   networkFailure,
   notFound,
   ok,
   paths,
-  removeTempRoot,
   serviceUnavailable,
   tooManyRequests,
   type Fakes,
 } from "./helpers";
 
-const PEARL_JAM_MBID = "83b9cbe7-9857-49e2-ab8e-b57b01038103";
 const SEARCH_PATH = "/rest/1.0/search/artists";
 
 /** The real setlist.fm client, used as the services of a step (it supplies the setlist.fm services). */
@@ -269,17 +265,9 @@ describe("findArtists — no results and errors (F1)", () => {
   });
 
   describe("without an API key", () => {
-    let root: string;
-    beforeEach(async () => {
-      root = await makeTempRoot();
-    });
-    afterEach(async () => {
-      await removeTempRoot(root);
-    });
-
-    it("AC-3: no API key anywhere passes on the missing-API-key error, with no request", async () => {
+    it("AC-3: no API key in the settings store passes on the missing-API-key error, with no request", async () => {
       const fakes = makeFakes([ok(loadFixture("search-genesis.json"))]);
-      const err = await captureError(findArtists(servicesFrom(fakes, { env: {}, configDir: join(root, "playset") }), "Genesis"));
+      const err = await captureError(findArtists(servicesFrom(fakes, { apiKey: null }), "Genesis"));
       expect(err).toBeInstanceOf(MissingSetlistFmApiKeyError);
       expect(fakes.fetch).not.toHaveBeenCalled();
     });
@@ -305,96 +293,5 @@ describe("getSetlist (G1)", () => {
     const err = await captureError(getSetlist(servicesFrom(fakes), "00000000"));
     expect(err).toBeInstanceOf(SetlistNotFoundError);
     expect(errorText(err)).toContain("00000000");
-  });
-});
-
-// ---------------------------------------------------------------- AC-10
-
-describe("findLatestSetlist (G1)", () => {
-  const pearlJamFakes = () =>
-    makeFakes([ok(loadFixture("search-pearl-jam.json")), ok(loadFixture("setlists-pearl-jam-p1.json"))]);
-
-  it("AC-10: Pearl Jam wanting a complete alternative sends the artist search and page 1 only; Latest Portland, alternative Vancouver", async () => {
-    const fakes = pearlJamFakes();
-    const { chooser } = makeChooser(0);
-    const result = await findLatestSetlist(servicesFrom(fakes), "Pearl Jam", chooser, { wantCompleteAlternative: true });
-    expect(paths(fakes.requests)).toEqual([SEARCH_PATH, `/rest/1.0/artist/${PEARL_JAM_MBID}/setlists`]);
-    expect(fakes.requests[1]!.parsed.searchParams.get("p")).toBe("1");
-    const page = loadFixture<{ setlist: Array<{ id: string }> }>("setlists-pearl-jam-p1.json").setlist;
-    expect(result).toEqual({
-      artist: { name: "Pearl Jam", mbid: PEARL_JAM_MBID },
-      setlist: page.find((s) => s.id === "2bf1c8e4"),
-      completeAlternative: page.find((s) => s.id === "3bf1a7c2"),
-    });
-    expect(chooser).not.toHaveBeenCalled();
-  });
-
-  it("AC-10: without wanting a complete alternative, no alternative is returned", async () => {
-    const fakes = pearlJamFakes();
-    const { chooser } = makeChooser(0);
-    const result = await findLatestSetlist(servicesFrom(fakes), "Pearl Jam", chooser, { wantCompleteAlternative: false });
-    const page = loadFixture<{ setlist: Array<{ id: string }> }>("setlists-pearl-jam-p1.json").setlist;
-    expect(result.setlist).toEqual(page.find((s) => s.id === "2bf1c8e4"));
-    expect(result.completeAlternative).toBeNull();
-    expect(fakes.requests).toHaveLength(2);
-  });
-
-  it("AC-10: gives the same requests and result as the existing lookup, also when the chooser is asked (Genesis)", async () => {
-    const genesisPage = {
-      type: "setlists",
-      itemsPerPage: 20,
-      page: 1,
-      total: 1,
-      setlist: [
-        {
-          id: "7bd2a1c3",
-          eventDate: "23-08-2025",
-          artist: { mbid: GENESIS_US_MBID, name: "Genesis" },
-          venue: {
-            id: "6bd6ca6e",
-            name: "Ziggo Dome",
-            city: { id: "2759794", name: "Amsterdam", country: { code: "NL", name: "Netherlands" } },
-          },
-          url: "https://www.setlist.fm/setlist/genesis/2025/ziggo-dome-amsterdam-netherlands-7bd2a1c3.html",
-          sets: { set: [{ song: [{ name: "Turn It On Again" }] }] },
-        },
-      ],
-    };
-    const viaStep = makeFakes([ok(loadFixture("search-genesis.json")), ok(genesisPage)]);
-    const stepChooser = makeChooser(1);
-    const stepResult = await findLatestSetlist(servicesFrom(viaStep), "Genesis", stepChooser.chooser, {
-      wantCompleteAlternative: true,
-    });
-
-    const viaLookup = makeFakes([ok(loadFixture("search-genesis.json")), ok(genesisPage)]);
-    const lookupChooser = makeChooser(1);
-    const lookupResult = await makeClient(viaLookup).findLatestSetlistByArtistName("Genesis", lookupChooser.chooser, {
-      wantCompleteAlternative: true,
-    });
-
-    expect(stepChooser.calls).toEqual(lookupChooser.calls);
-    expect(stepChooser.calls).toHaveLength(1);
-    expect(viaStep.requests.map((r) => r.url)).toEqual(viaLookup.requests.map((r) => r.url));
-    expect(stepResult).toEqual(lookupResult);
-    expect(stepResult.artist).toEqual({ name: "Genesis", mbid: GENESIS_US_MBID, disambiguation: "US psychedelic rock band" });
-  });
-
-  it("AC-10: raises the same errors as the existing lookup (Artist not found, chooser cancelled)", async () => {
-    const notFoundFakes = makeFakes([notFound]);
-    const notFoundErr = await captureError(
-      findLatestSetlist(servicesFrom(notFoundFakes), "Xyzzq Nonexistent", makeChooser(0).chooser, {}),
-    );
-    expect(notFoundErr).toBeInstanceOf(ArtistNotFoundError);
-    expect(errorText(notFoundErr)).toContain("Xyzzq Nonexistent");
-
-    const viaStep = makeFakes([ok(loadFixture("search-genesis.json"))]);
-    const stepErr = await captureError(findLatestSetlist(servicesFrom(viaStep), "Genesis", makeChooser(null).chooser, {}));
-    const viaLookup = makeFakes([ok(loadFixture("search-genesis.json"))]);
-    const lookupErr = await captureError(
-      makeClient(viaLookup).findLatestSetlistByArtistName("Genesis", makeChooser(null).chooser),
-    );
-    expect((stepErr as Error).constructor).toBe((lookupErr as Error).constructor);
-    expect((stepErr as Error).message).toBe((lookupErr as Error).message);
-    expect(viaStep.requests).toHaveLength(1);
   });
 });

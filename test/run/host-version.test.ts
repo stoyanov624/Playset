@@ -1,9 +1,9 @@
 // The setlist.fm version (`versionId`) on the Setlist, its summary and the prepared Setlist
 // (AC-1 to AC-3). setlist.fm is a scripted fake fetch behind the real client. No network.
 import { describe, expect, it } from "vitest";
-import { findLatestSetlist, getSetlist, listSetlists, prepareSetlist } from "../../src/core/run/index.js";
+import { getSetlist, listSetlists, prepareSetlist } from "../../src/core/run/index.js";
 import type { SetlistFmSetlist } from "../../src/core/performances";
-import { loadFixture, makeChooser, makeClient, makeFakes, ok } from "../setlistfm/helpers";
+import { loadFixture, makeClient, makeFakes, ok } from "../setlistfm/helpers";
 import { fixtureA } from "./fixtures/setlists";
 import { H_SETLIST_ID, H_V1, H_V2, fixtureHv1, fixtureHv2, variant } from "./fixtures/host-setlists";
 
@@ -35,16 +35,6 @@ describe("the version on a fetched Setlist (V1)", () => {
     const setlist = await getSetlist(makeClient(fakes), "63a5e2b7");
     expect("versionId" in setlist).toBe(false);
     expect(setlist).toEqual(fixtureA());
-  });
-
-  it("AC-1: the Latest Setlist from the Artist lookup keeps its versionId (Pearl Jam → Portland g4bd1a2f6)", async () => {
-    const fakes = makeFakes([ok(loadFixture("search-pearl-jam.json")), ok(versionedPage())]);
-    const result = await findLatestSetlist(makeClient(fakes), "Pearl Jam", makeChooser(0).chooser, {
-      wantCompleteAlternative: true,
-    });
-    expect(result.setlist.id).toBe("2bf1c8e4");
-    expect(result.setlist.versionId).toBe(H_V1);
-    expect(result.completeAlternative?.versionId).toBe("g7ac2e1d9");
   });
 
   it("AC-1: a Setlist page read straight from the client keeps each Setlist's versionId, and one without stays without", async () => {
