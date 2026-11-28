@@ -15,6 +15,7 @@ import {
 import { prepareSetlist, previewMatches } from "../../src/core/run/index.js";
 import { P1_URIS, fixtureMOutcomes, fixtureR, makeFakeServices, match, type MatchSpec } from "./fixtures/fake-services";
 import { json, makeFakeClock, makeRoutedFetch, searchPayload, spotifyTrack, type Route } from "./fixtures/real-service-fakes";
+import { nirvanaTacoma, withSongs } from "./fixtures/incomplete-setlists";
 import { FIXTURE_M_PLAYLIST_NAME, fixtureA, fixtureM, withFixtureAShow } from "./fixtures/setlists";
 
 const ACCESS_TOKEN = "BQD-test-token";
@@ -187,18 +188,25 @@ describe("medleys never in the not-added list (M1, M3)", () => {
     expect(t.prepared.notAdded[0]).toEqual({ name: "Interstellar Overdrive", reason: "tape" });
   });
 
-  it("AC-5: no not-added entry ever names a medley as its reason (Fixture M with every Tape answer, Fixture A)", async () => {
+  it("AC-5: no not-added entry ever names a medley as its reason (Fixture M with every Tape answer, Fixture A, the Nirvana Unknown Song)", async () => {
     const variants = [
       await prepareAndPreview(fixtureM(), [true, false], fixtureMOutcomes),
       await prepareAndPreview(fixtureM(), [false, false], fixtureMOutcomes),
       await prepareAndPreview(fixtureM(), [true, true], fixtureMOutcomes),
       await prepareAndPreview(fixtureA(), [true, false], fixtureR),
+      await prepareAndPreview(nirvanaTacoma(), [], {}),
     ];
+    const seen = new Set<string>();
     for (const t of variants) {
       const reasons = t.prepared.notAdded.map((n: { reason: string }) => n.reason);
       expect(reasons).not.toContain("medley");
-      for (const reason of reasons) expect(["tape", "snippet", "unknown"]).toContain(reason);
+      for (const reason of reasons) {
+        expect(["tape", "snippet", "unknown"]).toContain(reason);
+        seen.add(reason);
+      }
     }
+    // the guard is not vacuous: Tape, snippet and Unknown Song entries all occur, and still no medley
+    expect([...seen].sort()).toEqual(["snippet", "tape", "unknown"]);
   });
 
   it("AC-5: a \"+\" song and an info-only medley only (M3) → both kept, the not-added list is empty, the decision is never asked", async () => {
@@ -217,21 +225,12 @@ describe("medleys never in the not-added list (M1, M3)", () => {
 
 /** Fixture M's Show with a "+" Tape, a "+" song, a "+" info-only medley and a " / " medley with a "+" part. */
 function plusSetlist(): SetlistFmSetlist {
-  return {
-    ...(fixtureM() as unknown as Record<string, unknown>),
-    sets: {
-      set: [
-        {
-          song: [
-            { name: "Intro + Release", tape: true },
-            { name: "Love + Hate" },
-            { name: "Porch + Yellow Ledbetter", info: "Medley" },
-            { name: "Dumpweed / M+M's" },
-          ],
-        },
-      ],
-    },
-  } as unknown as SetlistFmSetlist;
+  return withSongs(fixtureM(), [
+    { name: "Intro + Release", tape: true },
+    { name: "Love + Hate" },
+    { name: "Porch + Yellow Ledbetter", info: "Medley" },
+    { name: "Dumpweed / M+M's" },
+  ]);
 }
 
 const plusOutcomes: Record<string, MatchSpec> = {
@@ -286,6 +285,21 @@ describe('"+" titles are never split (P1)', () => {
     const searched = t.searched.map((p) => p.title);
     for (const title of ["Intro + Release", "Intro", "Release"]) expect(searched).not.toContain(title);
     expect(t.prepared.keptPerformances).toHaveLength(4);
+    expect(searched).toEqual(["Love + Hate", "Porch + Yellow Ledbetter", "Dumpweed", "M+M's"]);
+    expect(rowsOf(t.preview.rows)).toEqual([
+      [1, "Love + Hate", undefined],
+      [2, "Porch + Yellow Ledbetter", "Porch + Yellow Ledbetter"],
+      [3, "Dumpweed", "Dumpweed / M+M's"],
+      [4, "M+M's", "Dumpweed / M+M's"],
+    ]);
+    expect(t.progress.map((p) => [p.n, p.total])).toEqual([
+      [1, 4],
+      [2, 4],
+      [3, 4],
+      [4, 4],
+    ]);
+    expect(t.preview.matches).toHaveLength(3);
+    expect(missesOf(t.preview.misses).map(([title]) => title)).toEqual(["Porch + Yellow Ledbetter"]);
   });
 });
 
@@ -294,12 +308,8 @@ describe('"+" titles are never split (P1)', () => {
 const PEARL_JAM_MBID = "83b9cbe7-9857-49e2-ab8e-b57b01038103";
 
 /** Fixture M's Show with one song. */
-function oneSongSetlist(name: string): SetlistFmSetlist {
-  return {
-    ...(fixtureM() as unknown as Record<string, unknown>),
-    artist: { mbid: PEARL_JAM_MBID, name: "Pearl Jam" },
-    sets: { set: [{ song: [{ name }] }] },
-  } as unknown as SetlistFmSetlist;
+function oneSongSetlist(name: string, extra: Record<string, unknown> = {}): SetlistFmSetlist {
+  return withSongs(fixtureM(), [{ name, ...extra }], { artist: { mbid: PEARL_JAM_MBID, name: "Pearl Jam" } });
 }
 
 /** The real services the core builds, over a fake Spotify search that answers by the decoded `q`. */
@@ -353,6 +363,67 @@ describe('the extra "&" search for a "+" title, on the real services (P2)', () =
     expect(row.performance.title).toBe("Love + Hate");
     expect(row.outcome).toMatchObject({ kind: "match", uri: "spotify:track:1kLqvSbhE2uUuS5WkzYcXy", name: "Love & Hate" });
     expect(preview.matches.map((m: Match) => m.uri)).toEqual(["spotify:track:1kLqvSbhE2uUuS5WkzYcXy"]);
+    expect(preview.misses).toEqual([]);
+  });
+
+  it("AC-7: a title with three \"+\" → the \"&\" search replaces every \"+\", not only the first; its track is the Match", async () => {
+    const spotify = realSpotifySearch({
+      'track:"Love & Peace & War & Hate" artist:"Pearl Jam"': searchPayload(
+        spotifyTrack("4cDeFgHiJkLmNoPqRsTuVw", "Love & Peace & War & Hate", "Pearl Jam", "Lost Dogs"),
+      ),
+    });
+    const prepared = await prepareSetlist(oneSongSetlist("Love + Peace + War + Hate"), { keepTape: decision([]).keepTape });
+    const preview = await previewMatches(spotify.services, prepared, ACCESS_TOKEN, { onProgress: () => {} });
+
+    expect(spotify.searches().map((r) => r.url.searchParams.get("q"))).toEqual([
+      'track:"Love + Peace + War + Hate" artist:"Pearl Jam"',
+      "Love + Peace + War + Hate Pearl Jam",
+      'track:"Love & Peace & War & Hate" artist:"Pearl Jam"',
+    ]);
+    expect(spotify.searches()[2]!.url.searchParams.get("q")).not.toContain("+");
+    expect(preview.matches.map((m: Match) => m.uri)).toEqual(["spotify:track:4cDeFgHiJkLmNoPqRsTuVw"]);
+    expect(preview.misses).toEqual([]);
+  });
+
+  it("AC-7: \"Love + Hate\" with the \"&\" search empty too → exactly 3 searches (no fourth), a Miss", async () => {
+    const spotify = realSpotifySearch({});
+    const prepared = await prepareSetlist(oneSongSetlist("Love + Hate"), { keepTape: decision([]).keepTape });
+    const preview = await previewMatches(spotify.services, prepared, ACCESS_TOKEN, { onProgress: () => {} });
+
+    expect(spotify.searches().map((r) => r.url.searchParams.get("q"))).toEqual([
+      'track:"Love + Hate" artist:"Pearl Jam"',
+      "Love + Hate Pearl Jam",
+      'track:"Love & Hate" artist:"Pearl Jam"',
+    ]);
+    expect(spotify.http.requests).toHaveLength(3);
+    expect((preview.rows[0] as Row).outcome.kind).toBe("miss");
+    expect(preview.matches).toEqual([]);
+    expect(missesOf(preview.misses)).toEqual([["Love + Hate", "Pearl Jam", undefined]]);
+  });
+
+  it("AC-7: a \"+\" Cover → the \"&\" search is sent once per target artist: three searches for the Artist, then three for the Original Artist, whose \"&\" track is the Match", async () => {
+    const spotify = realSpotifySearch({
+      'track:"Love & Hate" artist:"The Cure"': searchPayload(
+        spotifyTrack("5dEfGhIjKlMnOpQrStUvWx", "Love & Hate", "The Cure", "Wild Mood Swings"),
+      ),
+    });
+    const prepared = await prepareSetlist(oneSongSetlist("Love + Hate", { cover: { name: "The Cure" } }), {
+      keepTape: decision([]).keepTape,
+    });
+    expect(prepared.keptPerformances.map((p: Performance) => [p.title, p.artist, p.originalArtist])).toEqual([
+      ["Love + Hate", "Pearl Jam", "The Cure"],
+    ]);
+    const preview = await previewMatches(spotify.services, prepared, ACCESS_TOKEN, { onProgress: () => {} });
+
+    expect(spotify.searches().map((r) => r.url.searchParams.get("q"))).toEqual([
+      'track:"Love + Hate" artist:"Pearl Jam"',
+      "Love + Hate Pearl Jam",
+      'track:"Love & Hate" artist:"Pearl Jam"',
+      'track:"Love + Hate" artist:"The Cure"',
+      "Love + Hate The Cure",
+      'track:"Love & Hate" artist:"The Cure"',
+    ]);
+    expect(preview.matches.map((m: Match) => m.uri)).toEqual(["spotify:track:5dEfGhIjKlMnOpQrStUvWx"]);
     expect(preview.misses).toEqual([]);
   });
 

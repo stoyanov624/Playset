@@ -40,8 +40,10 @@ const THIS_FILE = fileURLToPath(import.meta.url);
 const ROOT = join(dirname(THIS_FILE), "..", "..");
 const at = (...parts: string[]) => join(ROOT, ...parts);
 
-/** Every file under `dir` (recursively), as absolute paths. */
+/** Every file under `dir` (recursively), as absolute paths. A missing folder is an error, never "no files". */
 function filesUnder(dir: string): string[] {
+  if (!existsSync(dir)) throw new Error(`expected folder or file to exist: ${dir}`);
+  if (!statSync(dir).isDirectory()) return [dir];
   const out: string[] = [];
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry);
@@ -51,16 +53,27 @@ function filesUnder(dir: string): string[] {
   return out;
 }
 
-/** "file: word" for every file under `dirs` whose text contains one of `words`; this file is skipped. */
-function occurrences(dirs: string[], words: string[]): string[] {
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * "file: word" for every file under `paths` (folders or files) whose text contains one of `words`; this
+ * file is skipped. With `wholeWord`, a word only counts when no identifier letter touches either end, so
+ * a longer name that merely contains it is not reported.
+ */
+function occurrences(paths: string[], words: string[], { wholeWord = false } = {}): string[] {
+  const patterns = words.map((word) => ({
+    word,
+    pattern: new RegExp(
+      wholeWord ? `(?<![A-Za-z0-9_$])${escapeRegExp(word)}(?![A-Za-z0-9_$])` : escapeRegExp(word),
+    ),
+  }));
   const found: string[] = [];
-  for (const dir of dirs) {
-    if (!existsSync(at(dir))) continue;
-    for (const file of filesUnder(at(dir))) {
+  for (const path of paths) {
+    for (const file of filesUnder(at(path))) {
       if (file === THIS_FILE) continue;
       const text = readFileSync(file, "utf8");
-      for (const word of words) {
-        if (text.includes(word)) found.push(`${relative(ROOT, file).split(sep).join("/")}: ${word}`);
+      for (const { word, pattern } of patterns) {
+        if (pattern.test(text)) found.push(`${relative(ROOT, file).split(sep).join("/")}: ${word}`);
       }
     }
   }
@@ -142,34 +155,47 @@ describe("no CLI (X1)", () => {
     const locked = { ...root.dependencies, ...root.devDependencies };
     for (const name of removed) expect(Object.keys(locked)).not.toContain(name);
     expect(Object.keys(locked)).toContain("tsx");
+    // nor anywhere in the installed tree: no package entry for either, at any depth
+    const installed = Object.keys(lock.packages);
+    expect(installed).toContain("node_modules/tsx");
+    for (const name of removed) {
+      expect(installed.filter((key) => key === `node_modules/${name}` || key.endsWith(`/node_modules/${name}`))).toEqual([]);
+    }
   });
 
-  it("AC-8: vite.config.ts has no build block, and its test block is unchanged", async () => {
-    const config = (await import("../../vite.config")).default as Record<string, unknown>;
+  it("AC-8: no build config or package script produces the CLI bundle; the only build output is the web client in dist/web", async () => {
+    const clientConfig = (await import("../../vite.client.config")).default as { build?: { outDir?: string; lib?: unknown } };
+    expect(clientConfig.build?.outDir).toBe("../../../dist/web");
+    expect(clientConfig.build && "lib" in clientConfig.build).toBe(false);
+    const cliBundle = [j("cli", ".js"), j("dist/", "cli")];
+    // positive control: the grep reads these files (the client config names its own output)
+    expect(occurrences(["vite.client.config.ts"], ["dist/web"])).toEqual(["vite.client.config.ts: dist/web"]);
+    expect(occurrences(["package.json", "vite.config.ts", "vite.client.config.ts"], cliBundle)).toEqual([]);
+  });
+
+  it("AC-8: vite.config.ts has no build block, and its test block keeps the node and client projects as they were", async () => {
+    const config = (await import("../../vite.config")).default as { build?: unknown; test: Record<string, unknown> };
     expect("build" in config).toBe(false);
-    expect(config.test).toEqual({
-      globals: true,
-      passWithNoTests: true,
-      projects: [
-        {
-          extends: true,
-          test: {
-            name: "node",
-            include: ["src/**/*.test.ts", "test/**/*.test.ts"],
-            exclude: ["test/web/client/**"],
-            environment: "node",
-          },
-        },
-        {
-          extends: true,
-          test: {
-            name: "client",
-            include: ["test/web/client/**/*.test.{ts,tsx}"],
-            environment: "jsdom",
-            setupFiles: ["test/web/client/setup.ts"],
-          },
-        },
-      ],
+    expect(config.test).toMatchObject({ globals: true, passWithNoTests: true });
+    const projects = config.test.projects as Array<{ extends: boolean; test: Record<string, unknown> }>;
+    expect(projects.map((project) => project.test.name)).toEqual(["node", "client"]);
+    expect(projects[0]).toMatchObject({
+      extends: true,
+      test: {
+        name: "node",
+        include: ["src/**/*.test.ts", "test/**/*.test.ts"],
+        exclude: ["test/web/client/**"],
+        environment: "node",
+      },
+    });
+    expect(projects[1]).toMatchObject({
+      extends: true,
+      test: {
+        name: "client",
+        include: ["test/web/client/**/*.test.{ts,tsx}"],
+        environment: "jsdom",
+        setupFiles: ["test/web/client/setup.ts"],
+      },
     });
   });
 });
@@ -201,7 +227,29 @@ describe("no CLI-only code left in src/ and test/ (X1)", () => {
       j("@inq", "uirer/prompts"),
       j("comm", "ander"),
     ];
-    expect(occurrences(["src", "test"], words)).toEqual([]);
+    expect(occurrences(["src", "test"], words, { wholeWord: true })).toEqual([]);
+  });
+
+  it("AC-9: the repository greps read real files (positive control: kept names are found where they live)", () => {
+    expect(filesUnder(at("src")).length).toBeGreaterThan(50);
+    expect(filesUnder(at("test")).length).toBeGreaterThan(50);
+    expect(filesUnder(at("src", "core", "settings")).length).toBeGreaterThan(0);
+    expect(occurrences(["src", "test"], ["createRunServices"], { wholeWord: true })).toContain(
+      "src/core/index.ts: createRunServices",
+    );
+    expect(occurrences([join("src", "core")], ["createRunServices"])).toContain("src/core/index.ts: createRunServices");
+    expect(occurrences([join("src", "core", "settings")], ["createMemorySettingsStore"])).toContain(
+      "src/core/settings/index.ts: createMemorySettingsStore",
+    );
+    // whole words only: a longer name that contains a forbidden one is not reported, the name itself is
+    expect(occurrences([join("src", "core")], [j("Playset", "Err")], { wholeWord: true })).toEqual([]);
+    expect(occurrences([join("src", "core")], [j("Playset", "Error")], { wholeWord: true })).toContain(
+      "src/core/index.ts: PlaysetError",
+    );
+  });
+
+  it("AC-9: a missing folder fails the grep instead of passing it", () => {
+    expect(() => occurrences([j("src", "/no-such-folder")], ["x"])).toThrow("expected folder or file to exist");
   });
 
   it("AC-9: src/core/ reads no environment, no files and no loopback port, and knows no Latest Setlist or token getter", () => {
@@ -237,6 +285,8 @@ describe("the real services offer only what the web uses (X1)", () => {
     const callbackReceiverKey = `start${"Callback"}Receiver` as const;
     // Built inside a function that is never called: only the types are checked here.
     const neverCalled = () => {
+      // The same call with only the four options compiles, so each error below has its one named cause.
+      createRunServices({ fetch, sleep, now, settings });
       // @ts-expect-error — an `env` option is a type error: the core reads no environment
       createRunServices({ fetch, sleep, now, settings, env: {} });
       // @ts-expect-error — a callback receiver is a type error: the core has no loopback login
@@ -245,6 +295,8 @@ describe("the real services offer only what the web uses (X1)", () => {
       createRunServices({ fetch, sleep, now });
     };
     expect(typeof neverCalled).toBe("function");
+    // At runtime the four options are enough to build the services.
+    expect(Object.keys(createRunServices({ fetch, sleep, now, settings })).sort()).toEqual([...SIX_SERVICES]);
   });
 
   it("AC-10: the service types declare exactly the six services, no login, token getter, duplicate check or Latest Setlist lookup (type-level)", () => {
@@ -329,6 +381,31 @@ const CORE_VALUES = [
   "SpotifySearchRateLimitError",
 ];
 
+const CORE_TYPES = [
+  "ArtistCandidate",
+  "ArtistCandidates",
+  "CreateOrUpdateResult",
+  "HostPlaylistServices",
+  "IncompleteStatus",
+  "Match",
+  "MatchOutcome",
+  "MatchPreview",
+  "NotAdded",
+  "Performance",
+  "PreparedSetlist",
+  "PrepareSetlistOptions",
+  "PreviewRow",
+  "RunServices",
+  "SetlistBrowsingServices",
+  "SetlistFmSetlist",
+  "SetlistPlaylistRecord",
+  "SetlistPlaylistRecords",
+  "SetlistSummaryPage",
+  "Show",
+  "SpotifyAccount",
+  "TokenGrant",
+];
+
 describe("the core entry point exports only what the web uses (X1)", () => {
   it("AC-11: src/core/index.ts exports exactly the listed values and no others", () => {
     expect(Object.keys(core).sort()).toEqual([...CORE_VALUES].sort());
@@ -346,22 +423,23 @@ describe("the core entry point exports only what the web uses (X1)", () => {
   });
 
   it("AC-11: the core exports the listed types (type-level)", () => {
-    // Each listed type must be importable from the core entry point; a missing one fails the typecheck.
+    // Each listed type must be importable from the core entry point; a missing one fails the typecheck
+    // (npm run typecheck). The runtime check of the same list is the next test.
+    expectTypeOf<ArtistCandidate>().toHaveProperty("mbid");
+    expectTypeOf<ArtistCandidates>().toHaveProperty("candidates");
+    expectTypeOf<Performance>().toHaveProperty("title");
+    expectTypeOf<PreviewRow>().toHaveProperty("outcome");
+    expectTypeOf<MatchPreview>().toHaveProperty("rows");
+    expectTypeOf<PreparedSetlist>().toHaveProperty("keptPerformances");
+    expectTypeOf<keyof RunServices>().toEqualTypeOf<SixServices>();
     type Listed = [
-      ArtistCandidate,
-      ArtistCandidates,
       CreateOrUpdateResult,
       HostPlaylistServices,
       IncompleteStatus,
       Match,
       MatchOutcome,
-      MatchPreview,
       NotAdded,
-      Performance,
-      PreparedSetlist,
       PrepareSetlistOptions,
-      PreviewRow,
-      RunServices,
       SetlistBrowsingServices,
       SetlistFmSetlist,
       SetlistPlaylistRecord,
@@ -371,7 +449,28 @@ describe("the core entry point exports only what the web uses (X1)", () => {
       SpotifyAccount,
       TokenGrant,
     ];
-    expectTypeOf<Listed["length"]>().toEqualTypeOf<22>();
+    expectTypeOf<Listed>().not.toBeAny();
+  });
+
+  it("AC-11: src/core/index.ts exports exactly the listed types and no others (Miss is not one of them)", () => {
+    // Types vanish at runtime, so the entry point's export statements are read as text.
+    const source = readFileSync(at("src", "core", "index.ts"), "utf8");
+    const typeNames: string[] = [];
+    const valueNames: string[] = [];
+    for (const [, typeOnly, body] of source.matchAll(/export\s+(type\s+)?\{([^}]*)\}/g)) {
+      for (const raw of body!.split(",")) {
+        const entry = raw.trim();
+        if (entry === "") continue;
+        const isType = typeOnly !== undefined || entry.startsWith("type ");
+        const name = entry.replace(/^type\s+/, "").split(/\s+as\s+/).pop()!.trim();
+        (isType ? typeNames : valueNames).push(name);
+      }
+    }
+    // no other export form (export *, export const, export function, export class) is used
+    expect(source.match(/^export\s+(?!\{|type\s+\{)/gm)).toBeNull();
+    expect(valueNames.sort()).toEqual([...CORE_VALUES].sort());
+    expect(typeNames.sort()).toEqual([...CORE_TYPES].sort());
+    expect(typeNames).not.toContain("Miss");
   });
 
   it("AC-11: the core does not export unlisted types such as Miss (type-level)", () => {

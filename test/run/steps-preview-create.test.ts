@@ -105,13 +105,33 @@ describe("previewMatches — M1 (Pearl Jam, Portland)", () => {
     expect(preview.playlistName).toBe(PORTLAND_PLAYLIST_NAME);
   });
 
-  it("AC-15: no creation", async () => {
+  it("AC-15: no creation: the only service calls are the 3 Match searches, in played order", async () => {
     const events: string[] = [];
     const fake = makeFakeServices({ setlist: pearlJamPortland(), outcomes: pearlJamOutcomes }, events);
     const prepared = await prepare(pearlJamPortland());
-    await previewMatches(fake.services, prepared, ACCESS_TOKEN, { onProgress: () => {} });
-    expect(events.filter((e) => !e.startsWith("spotify:findMatch:"))).toEqual([]);
+    const preview = await previewMatches(fake.services, prepared, ACCESS_TOKEN, { onProgress: () => {} });
+    expect(events).toEqual(["spotify:findMatch:Release", "spotify:findMatch:Even Flow", "spotify:findMatch:Alive"]);
     expect(fake.calls.create).toEqual([]);
+    expect(fake.calls.getSetlist).toEqual([]);
+    expect(preview.matches.map((m: Match) => m.uri)).toEqual(PORTLAND_URIS);
+  });
+
+  it("AC-15: no creation: services whose create and update fail if called still give the full preview", async () => {
+    const neverCalled = (name: string) => async () => {
+      throw new Error(`the preview must not call ${name}`);
+    };
+    const fake = makeFakeServices({ setlist: pearlJamPortland(), outcomes: pearlJamOutcomes });
+    const services = {
+      findMatch: fake.services.findMatch,
+      createSetlistPlaylist: neverCalled("createSetlistPlaylist"),
+      updateSetlistPlaylist: neverCalled("updateSetlistPlaylist"),
+      getSetlist: neverCalled("getSetlist"),
+    } as unknown as RunServices;
+    const prepared = await prepare(pearlJamPortland());
+    const preview = await previewMatches(services, prepared, ACCESS_TOKEN, { onProgress: () => {} });
+    expect(preview.playlistName).toBe(PORTLAND_PLAYLIST_NAME);
+    expect(preview.matches.map((m: Match) => m.uri)).toEqual(PORTLAND_URIS);
+    expect(fake.calls.findMatch.map((c) => c.performance.title)).toEqual(["Release", "Even Flow", "Alive"]);
   });
 
   it("AC-15: a services object with only the Match search is enough; each search gets the kept Performance itself and the token", async () => {

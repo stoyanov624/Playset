@@ -32,6 +32,7 @@ import {
 } from "./helpers";
 
 const SEARCH_PATH = "/rest/1.0/search/artists";
+const RETRY_TIMES = [0, 1000, 2000];
 const TRIBUTE_MBID = "6c3b9f2e-1a4d-4e8b-9f0a-2b3c4d5e6f70";
 const EXACT_MBID = "0f1e2d3c-4b5a-4968-8776-655443322110";
 const BEYONCE_MBID = "859d0860-d480-4efd-970c-c05d5f1776b8";
@@ -219,6 +220,26 @@ describe("autoPick only on exactly one exact normalised match (N2)", () => {
     ]);
   });
 
+  it("AC-2: Simon & Garfunkel and Simon and Garfunkel both found → two exact matches that differ only by \"&\"/\"and\", no autoPick; both candidates in order", async () => {
+    const SIMON_AND_MBID = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+    const fakes = makeFakes([
+      ok(
+        searchResponse([
+          { name: "Simon & Garfunkel", mbid: SIMON_MBID },
+          { name: "Simon and Garfunkel", mbid: SIMON_AND_MBID, disambiguation: "tribute duo" },
+          { name: "Simon + Garfunkel Story" },
+        ]),
+      ),
+    ]);
+    const result = await findArtists(makeClient(fakes), "Simon + Garfunkel");
+    expect(result.autoPick).toBeUndefined();
+    expect(result.candidates.slice(0, 2)).toStrictEqual([
+      { name: "Simon & Garfunkel", mbid: SIMON_MBID },
+      { name: "Simon and Garfunkel", mbid: SIMON_AND_MBID, disambiguation: "tribute duo" },
+    ]);
+    expect(result.candidates.map((c) => c.name)).toEqual(["Simon & Garfunkel", "Simon and Garfunkel", "Simon + Garfunkel Story"]);
+  });
+
   it("AC-2: Bon → no exact match among 14 results, no autoPick; the first 10 in order, a given disambiguation kept, empty ones absent", async () => {
     const bon = loadFixture<{ artist: Array<{ name: string; mbid: string; disambiguation?: string }> }>("search-bon.json");
     const fakes = makeFakes([ok(bon)]);
@@ -276,6 +297,17 @@ describe("the Artist search on the real services (R1)", () => {
     expect([...request.parsed.searchParams.keys()].sort()).toEqual(["artistName", "p", "sort"]);
   });
 
+  it("AC-3: \"  Arctic Monkeys  \" → the typed name is trimmed before it is sent (artistName=Arctic Monkeys)", async () => {
+    const fakes = makeFakes([ok(loadFixture("search-arctic-monkeys.json"))]);
+    const result = await findArtists(makeClient(fakes), "  Arctic Monkeys  ");
+    expect(fakes.requests).toHaveLength(1);
+    expect(fakes.requests[0]!.parsed.searchParams.get("artistName")).toBe("Arctic Monkeys");
+    expect(fakes.requests[0]!.url).toBe(
+      "https://api.setlist.fm/rest/1.0/search/artists?artistName=Arctic%20Monkeys&sort=relevance&p=1",
+    );
+    expect(result.autoPick).toStrictEqual({ name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID });
+  });
+
   it("AC-3: Bon with total 42 → only the first page is used: exactly 1 request, no p=2", async () => {
     const fakes = makeFakes([ok({ ...loadFixture<Record<string, unknown>>("search-bon.json"), itemsPerPage: 10, total: 42 })]);
     const result = await findArtists(makeClient(fakes), "Bon");
@@ -311,6 +343,8 @@ describe("the Artist search on the real services (R1)", () => {
     expect(fakes.requests[1]!.url).toBe(fakes.requests[0]!.url);
     expect(fakes.requests[2]!.url).toBe(fakes.requests[0]!.url);
     expect(fakes.sleeps.filter((ms) => ms === 1000)).toHaveLength(2);
+    // each retry is sent only after its 1000 ms wait: the first at T0, then one second apart
+    expect(fakes.requests.map((r) => r.at - T0)).toEqual(RETRY_TIMES);
 
     const first = makeFakes([ok(loadFixture("search-arctic-monkeys.json"))]);
     const firstResult = await findArtists(makeClient(first), "Arctic Monkeys");
@@ -352,15 +386,24 @@ describe("the Artist search on the real services (R1)", () => {
     const rateLimit = await captureError(findArtists(makeClient(rateLimitFakes), "Genesis"));
     expect(rateLimit).toBeInstanceOf(SetlistFmRateLimitError);
     expect(rateLimitFakes.requests).toHaveLength(4);
+    // the error does tell what happened, so the no-key check below reads a real text
+    expect(errorText(rateLimit)).toContain("HTTP 429 after 4 attempts");
+    // every request did carry the key, so it was there to leak
+    for (const request of rateLimitFakes.requests) expect(request.headers.get("x-api-key")).toBe(API_KEY);
 
     const requestFakes = makeFakes([serviceUnavailable]);
     const requestError = await captureError(findArtists(makeClient(requestFakes), "Genesis"));
     expect(requestError).toBeInstanceOf(SetlistFmRequestError);
     expect((requestError as SetlistFmRequestError).status).toBe(503);
+    expect(errorText(requestError)).toContain("/search/artists");
+    expect(errorText(requestError)).toContain("HTTP 503");
+    expect(requestFakes.requests[0]!.headers.get("x-api-key")).toBe(API_KEY);
 
     const noKeyFakes = makeFakes([]);
     const missingKey = await captureError(findArtists(makeClient(noKeyFakes, { apiKey: null }), "Genesis"));
     expect(missingKey).toBeInstanceOf(MissingSetlistFmApiKeyError);
+    expect(errorText(missingKey)).toContain("No setlist.fm API key found.");
+    expect(errorText(missingKey)).toContain("setlistfmApiKey");
 
     for (const [label, err] of [
       ["Artist not found", artistNotFound],
