@@ -72,8 +72,14 @@ function isEmailAddress(value: string): boolean {
   return domain.includes(".") && !domain.startsWith(".") && !domain.endsWith(".");
 }
 
+/**
+ * An https link with a host as written: a URL parser reads "https:///path" as host "path", so the text
+ * right after "https://" is checked as well.
+ */
 function isHttpsLink(value: string): boolean {
   if (!value.startsWith("https://")) return false;
+  const writtenHost = value.slice("https://".length).split(/[/?#]/, 1)[0];
+  if (writtenHost === undefined || writtenHost === "") return false;
   try {
     return new URL(value).hostname !== "";
   } catch {
