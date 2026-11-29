@@ -17,6 +17,8 @@ export {
   listSetlists,
   prepareSetlist,
   previewMatches,
+  suggestArtists,
+  type ArtistSuggestion,
   type CreateOrUpdateResult,
   type HostPlaylistServices,
   type MatchPreview,
@@ -29,6 +31,7 @@ export {
   type SetlistPlaylistRecord,
   type SetlistPlaylistRecords,
   type SetlistSummaryPage,
+  type SuggestArtistsResult,
 } from "./run/index.js";
 export { SetlistLinkError, readSetlistId } from "./setlist-link/index.js";
 export type { IncompleteStatus, Performance, SetlistFmSetlist, Show } from "./performances/index.js";

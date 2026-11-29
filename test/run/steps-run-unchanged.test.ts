@@ -45,10 +45,10 @@ describe("the real services the core builds — the new setlist.fm services", ()
     const { services, http } = realServices(pearlJamRoute);
     const result = await findArtists(services, "Pearl Jam");
     expect(result.candidates).toStrictEqual([
-      { name: "Pearl Jam", mbid: PEARL_JAM_MBID },
-      { name: "Pearl Jam Tribute", mbid: "6c3b9f2e-1a4d-4e8b-9f0a-2b3c4d5e6f70" },
+      { name: "Pearl Jam", mbid: PEARL_JAM_MBID, source: "setlistfm" },
+      { name: "Pearl Jam Tribute", mbid: "6c3b9f2e-1a4d-4e8b-9f0a-2b3c4d5e6f70", source: "setlistfm" },
     ]);
-    expect(result.autoPick).toStrictEqual({ name: "Pearl Jam", mbid: PEARL_JAM_MBID });
+    expect(result.autoPick).toStrictEqual({ name: "Pearl Jam", mbid: PEARL_JAM_MBID, source: "setlistfm" });
     expect(http.requests).toHaveLength(1);
     const [search] = http.requests;
     expect(search!.method).toBe("GET");

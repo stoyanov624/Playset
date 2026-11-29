@@ -1,6 +1,7 @@
 // The run as stateless steps, from finding an Artist to the Host Account's Setlist Playlist, and the real
 // services behind them. Front-end agnostic: every setlist.fm/Spotify service is injected.
-export { findArtists, getSetlist, listSetlists, prepareSetlist, previewMatches } from "./steps.js";
+export { findArtists, suggestArtists } from "./artist-steps.js";
+export { getSetlist, listSetlists, prepareSetlist, previewMatches } from "./steps.js";
 export {
   createOrUpdateSetlistPlaylist,
   findSetlistPlaylist,
@@ -24,8 +25,11 @@ export {
 export { PartlyUpdatedPlaylistError } from "../setlist-playlist/index.js";
 export { createRunServices, type RunServicesDeps } from "./run-services.js";
 export type {
+  ArtistSuggestion,
+  ArtistSuggestionSource,
   CreateSetlistPlaylistOptions,
   CreatedPlaylist,
+  FoundArtists,
   HostPlaylistServices,
   MatchPreview,
   MatchProgress,
@@ -40,4 +44,6 @@ export type {
   SetlistBrowsingServices,
   SetlistSummary,
   SetlistSummaryPage,
+  SuggestArtistsOptions,
+  SuggestArtistsResult,
 } from "./types.js";

@@ -137,9 +137,9 @@ describe("Artist-name normalisation through the find-Artists step (N1)", () => {
 // ---------------------------------------------------------------- AC-2 (N2)
 
 const ARCTIC_MONKEYS_CANDIDATES = [
-  { name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID },
-  { name: "Arctic Monkeys Tribute", mbid: "5b0c1a4e-2f0e-4f1a-9a77-1d2b3c4d5e6f" },
-  { name: "The Arctic Monkeys Experience", mbid: "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f" },
+  { name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID, source: "setlistfm" },
+  { name: "Arctic Monkeys Tribute", mbid: "5b0c1a4e-2f0e-4f1a-9a77-1d2b3c4d5e6f", source: "setlistfm" },
+  { name: "The Arctic Monkeys Experience", mbid: "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f", source: "setlistfm" },
 ];
 
 describe("autoPick only on exactly one exact normalised match (N2)", () => {
@@ -153,14 +153,14 @@ describe("autoPick only on exactly one exact normalised match (N2)", () => {
       ),
     ]);
     const result = await findArtists(makeClient(fakes), "beyonce");
-    expect(result.autoPick).toStrictEqual({ name: "Beyoncé", mbid: BEYONCE_MBID, disambiguation: "American singer" });
+    expect(result.autoPick).toStrictEqual({ name: "Beyoncé", mbid: BEYONCE_MBID, disambiguation: "American singer", source: "setlistfm" });
     expect(result.candidates.map((c) => c.name)).toEqual(["Beyoncé", "Beyoncé Tribute Band"]);
   });
 
   it("AC-2: Arctic Monkeys → the one exact match among similar names is the autoPick, with no disambiguation key", async () => {
     const fakes = makeFakes([ok(loadFixture("search-arctic-monkeys.json"))]);
     const result = await findArtists(makeClient(fakes), "Arctic Monkeys");
-    expect(result.autoPick).toStrictEqual({ name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID });
+    expect(result.autoPick).toStrictEqual({ name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID, source: "setlistfm" });
     expect(result.autoPick && "disambiguation" in result.autoPick).toBe(false);
     expect(result.candidates).toStrictEqual(ARCTIC_MONKEYS_CANDIDATES);
   });
@@ -176,7 +176,7 @@ describe("autoPick only on exactly one exact normalised match (N2)", () => {
       ),
     ]);
     const result = await findArtists(makeClient(fakes), "simon and garfunkel");
-    expect(result.autoPick).toStrictEqual({ name: "Simon & Garfunkel", mbid: SIMON_MBID });
+    expect(result.autoPick).toStrictEqual({ name: "Simon & Garfunkel", mbid: SIMON_MBID, source: "setlistfm" });
     expect(result.candidates.map((c) => c.name)).toEqual([
       "Simon & Garfunkel Tribute",
       "Simon & Garfunkel",
@@ -196,7 +196,7 @@ describe("autoPick only on exactly one exact normalised match (N2)", () => {
         ),
       ]);
       const result = await findArtists(makeClient(fakes), typed);
-      expect(result.autoPick).toStrictEqual({ name: "Florence + the Machine", mbid: FLORENCE_MBID });
+      expect(result.autoPick).toStrictEqual({ name: "Florence + the Machine", mbid: FLORENCE_MBID, source: "setlistfm" });
       expect(result.candidates.map((c) => c.name)).toEqual(["Florence Machine Tribute", "Florence + the Machine", "Florence"]);
       expect(fakes.requests).toHaveLength(1);
     });
@@ -214,9 +214,9 @@ describe("autoPick only on exactly one exact normalised match (N2)", () => {
     const result = await findArtists(makeClient(fakes), "Genesis");
     expect(result.autoPick).toBeUndefined();
     expect(result.candidates).toStrictEqual([
-      { name: "Genesis", mbid: GENESIS_UK_MBID, disambiguation: "English rock band" },
-      { name: "Genesis", mbid: GENESIS_US_MBID, disambiguation: "US psychedelic rock band" },
-      { name: "Genesis Owusu", mbid: GENESIS_OWUSU_MBID },
+      { name: "Genesis", mbid: GENESIS_UK_MBID, disambiguation: "English rock band", source: "setlistfm" },
+      { name: "Genesis", mbid: GENESIS_US_MBID, disambiguation: "US psychedelic rock band", source: "setlistfm" },
+      { name: "Genesis Owusu", mbid: GENESIS_OWUSU_MBID, source: "setlistfm" },
     ]);
   });
 
@@ -234,8 +234,8 @@ describe("autoPick only on exactly one exact normalised match (N2)", () => {
     const result = await findArtists(makeClient(fakes), "Simon + Garfunkel");
     expect(result.autoPick).toBeUndefined();
     expect(result.candidates.slice(0, 2)).toStrictEqual([
-      { name: "Simon & Garfunkel", mbid: SIMON_MBID },
-      { name: "Simon and Garfunkel", mbid: SIMON_AND_MBID, disambiguation: "tribute duo" },
+      { name: "Simon & Garfunkel", mbid: SIMON_MBID, source: "setlistfm" },
+      { name: "Simon and Garfunkel", mbid: SIMON_AND_MBID, disambiguation: "tribute duo", source: "setlistfm" },
     ]);
     expect(result.candidates.map((c) => c.name)).toEqual(["Simon & Garfunkel", "Simon and Garfunkel", "Simon + Garfunkel Story"]);
   });
@@ -275,7 +275,7 @@ describe("autoPick only on exactly one exact normalised match (N2)", () => {
     const fakes = makeFakes([ok(searchResponse([{ name: "The Beatles", mbid: BEATLES_MBID }]))]);
     const result = await findArtists(makeClient(fakes), "Beatles");
     expect(result.autoPick).toBeUndefined();
-    expect(result.candidates).toStrictEqual([{ name: "The Beatles", mbid: BEATLES_MBID }]);
+    expect(result.candidates).toStrictEqual([{ name: "The Beatles", mbid: BEATLES_MBID, source: "setlistfm" }]);
   });
 });
 
@@ -305,7 +305,7 @@ describe("the Artist search on the real services (R1)", () => {
     expect(fakes.requests[0]!.url).toBe(
       "https://api.setlist.fm/rest/1.0/search/artists?artistName=Arctic%20Monkeys&sort=relevance&p=1",
     );
-    expect(result.autoPick).toStrictEqual({ name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID });
+    expect(result.autoPick).toStrictEqual({ name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID, source: "setlistfm" });
   });
 
   it("AC-3: Bon with total 42 → only the first page is used: exactly 1 request, no p=2", async () => {
@@ -349,7 +349,7 @@ describe("the Artist search on the real services (R1)", () => {
     const first = makeFakes([ok(loadFixture("search-arctic-monkeys.json"))]);
     const firstResult = await findArtists(makeClient(first), "Arctic Monkeys");
     expect(result).toStrictEqual(firstResult);
-    expect(result.autoPick).toStrictEqual({ name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID });
+    expect(result.autoPick).toStrictEqual({ name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID, source: "setlistfm" });
     expect(result.candidates).toStrictEqual(ARCTIC_MONKEYS_CANDIDATES);
   });
 

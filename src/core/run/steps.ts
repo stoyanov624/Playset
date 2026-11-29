@@ -10,7 +10,6 @@ import {
   type SetlistFmSetlist,
 } from "../performances/index.js";
 import { setlistPlaylistDescription, setlistPlaylistName } from "../setlist-playlist/index.js";
-import type { ArtistCandidates } from "../setlistfm/index.js";
 import { throwIfCancelled, unlessCancelled } from "./cancellation.js";
 import { InvalidSetlistPageError } from "./errors.js";
 import type {
@@ -25,14 +24,6 @@ import type {
   SetlistSummary,
   SetlistSummaryPage,
 } from "./types.js";
-
-/** The Artists found for a typed name; `autoPick` is set only when exactly one is an exact match. */
-export function findArtists(
-  services: Pick<SetlistBrowsingServices, "findArtistCandidates">,
-  name: string,
-): Promise<ArtistCandidates> {
-  return services.findArtistCandidates(name);
-}
 
 /** One page of the Artist's Setlists, summarised, newest first; Setlists without a Performance are left out. */
 export async function listSetlists(

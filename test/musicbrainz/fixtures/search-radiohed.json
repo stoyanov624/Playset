@@ -1,0 +1,43 @@
+{
+  "created": "2026-11-28T10:12:44.000Z",
+  "count": 5983,
+  "offset": 0,
+  "artists": [
+    {
+      "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+      "type": "Group",
+      "score": 100,
+      "name": "Radiohead",
+      "sort-name": "Radiohead",
+      "country": "GB",
+      "tags": [{ "count": 20, "name": "alternative rock" }],
+      "aliases": [{ "sort-name": "Radio Head", "name": "Radio Head", "locale": null, "type": "Search hint", "primary": null }]
+    },
+    {
+      "id": "3f1d2c4b-5a6e-4f70-8a9b-0c1d2e3f4a5b",
+      "type": "Person",
+      "score": 81,
+      "name": "Yannis RockRadioHermes",
+      "sort-name": "RockRadioHermes, Yannis",
+      "country": "GR",
+      "disambiguation": ""
+    },
+    {
+      "id": "7e2a9c10-4b3d-4e5f-9a6b-1c2d3e4f5a6b",
+      "type": "Group",
+      "score": 73,
+      "name": "radiohead 3",
+      "sort-name": "radiohead 3",
+      "disambiguation": "Radiohead tribute band",
+      "tags": [{ "count": 1, "name": "tribute" }]
+    },
+    {
+      "id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a",
+      "type": "Group",
+      "score": 64,
+      "name": "Radio Head Mondays",
+      "sort-name": "Radio Head Mondays",
+      "country": "US"
+    }
+  ]
+}

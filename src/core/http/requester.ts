@@ -24,6 +24,11 @@ export interface RequestPolicy {
   allowedUrlPrefixes?: readonly string[];
   /** Non-2xx statuses returned to the caller as a Response instead of thrown. */
   passThroughStatuses?: readonly number[];
+  /**
+   * Statuses that mean the service is busy (MusicBrainz answers 503 when overloaded): thrown at once as
+   * "rate-limited", never retried, and the answer's Retry-After holds back this requester's next request.
+   */
+  busyStatuses?: readonly number[];
 }
 
 export interface RequesterDeps {
@@ -39,6 +44,8 @@ export interface RequesterDeps {
 export type Requester = FetchLike;
 
 const DEFAULT_RETRY_AFTER_MS = 1000;
+/** A busy service's Retry-After holds back at most this long, so one odd header cannot stall it for hours. */
+const MAX_BUSY_HOLD_BACK_MS = 60_000;
 
 /**
  * A request function for one service: throttling, retries on HTTP 429 honouring Retry-After, typed
@@ -49,16 +56,29 @@ export function createRequester(policy: RequestPolicy, deps: RequesterDeps = {})
   const sleep = deps.sleep ?? defaultSleep;
   const now = deps.now ?? Date.now;
   let lastStart: number | undefined;
+  /** After a busy answer, the next request starts no earlier than this. */
+  let heldBackUntil: number | undefined;
 
-  /** Waits at least `minWaitMs`, and long enough that the throttle allows the next start. */
-  async function waitForTurn(minWaitMs: number): Promise<void> {
+  /** Milliseconds until the throttle and a busy answer's hold-back allow the next start. */
+  function untilTurn(): number {
     const throttle =
-      policy.minIntervalMs === undefined || lastStart === undefined
-        ? 0
-        : lastStart + policy.minIntervalMs - now();
-    const wait = Math.max(0, minWaitMs, throttle);
-    if (wait > 0) await sleep(wait);
+      policy.minIntervalMs === undefined || lastStart === undefined ? 0 : lastStart + policy.minIntervalMs - now();
+    const holdBack = heldBackUntil === undefined ? 0 : heldBackUntil - now();
+    return Math.max(throttle, holdBack);
+  }
+
+  /**
+   * Waits `ms`, then again for as long as the throttle still asks: callers waiting together must still start
+   * one gap apart.
+   */
+  async function waitForTurn(ms: number): Promise<void> {
+    for (let wait = ms; wait > 0; wait = untilTurn()) await sleep(wait);
+  }
+
+  /** The request starts now; a busy answer's hold-back is used up by it. */
+  function takeTurn(): void {
     lastStart = now();
+    heldBackUntil = undefined;
   }
 
   const redact = (text: string): string => redactSecrets(text, secretsOf(policy));
@@ -72,9 +92,15 @@ export function createRequester(policy: RequestPolicy, deps: RequesterDeps = {})
 
     let retryWaitMs = 0;
     for (let attempt = 1; ; attempt++) {
-      await waitForTurn(retryWaitMs);
+      // Only microtasks lie between the last turn check and taking the turn. Timers wake waiters one at a time and
+      // microtasks run in between, so a later waiter always sees the turn an earlier one has taken.
+      const wait = Math.max(0, retryWaitMs, untilTurn());
+      if (wait > 0) await waitForTurn(wait);
       let response: Response;
       try {
+        // A request whose caller gave up while it waited is never sent.
+        init?.signal?.throwIfAborted();
+        takeTurn();
         response = await doFetch(url, init);
       } catch (err) {
         throw networkError(policy, err);
@@ -89,6 +115,17 @@ export function createRequester(policy: RequestPolicy, deps: RequesterDeps = {})
         }
         retryWaitMs = retryAfterMs(response.headers.get("Retry-After"));
         continue;
+      }
+      if (policy.busyStatuses?.includes(response.status)) {
+        // Each busy answer holds back on its own, so a later, shorter Retry-After never shortens an earlier one.
+        const busyUntil = now() + Math.min(retryAfterMs(response.headers.get("Retry-After")), MAX_BUSY_HOLD_BACK_MS);
+        heldBackUntil = Math.max(heldBackUntil ?? 0, busyUntil);
+        // The busy answer's body is never read; dropping it frees the connection at once.
+        void response.body?.cancel().catch(() => {});
+        throw new HttpError(redact(`${policy.name} is busy (HTTP ${response.status}).`), {
+          kind: "rate-limited",
+          status: response.status,
+        });
       }
       if (response.ok || policy.passThroughStatuses?.includes(response.status)) return response;
       throw new HttpError(redact(`${policy.name} answered with HTTP ${response.status}.`), {

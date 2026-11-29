@@ -12,6 +12,7 @@ import {
   createRunServices,
   type ArtistCandidate,
   type ArtistCandidates,
+  type ArtistSuggestion,
   type CreateOrUpdateResult,
   type HostPlaylistServices,
   type IncompleteStatus,
@@ -31,6 +32,7 @@ import {
   type SetlistSummaryPage,
   type Show,
   type SpotifyAccount,
+  type SuggestArtistsResult,
   type TokenGrant,
 } from "../../src/core/index.js";
 import * as settingsModule from "../../src/core/settings/index.js";
@@ -92,6 +94,9 @@ const SIX_SERVICES = [
   "updateSetlistPlaylist",
 ] as const;
 type SixServices = (typeof SIX_SERVICES)[number];
+/** The optional seventh member: the MusicBrainz Artist search, present only when MusicBrainz is configured. */
+type MusicBrainzService = "searchMusicBrainzArtists";
+type SevenServices = SixServices | MusicBrainzService;
 
 const T0 = 1795716000000;
 
@@ -272,8 +277,9 @@ describe("no CLI-only code left in src/ and test/ (X1)", () => {
 describe("the real services offer only what the web uses (X1)", () => {
   type Options = Parameters<typeof createRunServices>[0];
 
-  it("AC-10: createRunServices accepts only fetch, sleep, now and a required settings store (type-level)", () => {
-    expectTypeOf<keyof Options>().toEqualTypeOf<"fetch" | "sleep" | "now" | "settings">();
+  it("AC-10: createRunServices accepts only fetch, sleep, now, a required settings store and an optional MusicBrainz config (type-level)", () => {
+    expectTypeOf<keyof Options>().toEqualTypeOf<"fetch" | "sleep" | "now" | "settings" | "musicBrainz">();
+    expectTypeOf<undefined extends Options["musicBrainz"] ? true : false>().toEqualTypeOf<true>();
     expectTypeOf<Options["settings"]>().not.toEqualTypeOf<undefined>();
     expectTypeOf<undefined extends Options["settings"] ? true : false>().toEqualTypeOf<false>();
 
@@ -299,11 +305,14 @@ describe("the real services offer only what the web uses (X1)", () => {
     expect(Object.keys(createRunServices({ fetch, sleep, now, settings })).sort()).toEqual([...SIX_SERVICES]);
   });
 
-  it("AC-10: the service types declare exactly the six services, no login, token getter, duplicate check or Latest Setlist lookup (type-level)", () => {
-    expectTypeOf<keyof RunServices>().toEqualTypeOf<SixServices>();
-    expectTypeOf<Exclude<keyof SetlistBrowsingServices, SixServices>>().toEqualTypeOf<never>();
-    expectTypeOf<Exclude<keyof HostPlaylistServices, SixServices>>().toEqualTypeOf<never>();
-    expectTypeOf<keyof ReturnType<typeof createRunServices>>().toEqualTypeOf<SixServices>();
+  it("AC-10: the service types declare exactly the six services plus the optional MusicBrainz Artist search, no login, token getter, duplicate check or Latest Setlist lookup (type-level)", () => {
+    expectTypeOf<keyof RunServices>().toEqualTypeOf<SevenServices>();
+    expectTypeOf<undefined extends RunServices[MusicBrainzService] ? true : false>().toEqualTypeOf<true>();
+    expectTypeOf<Exclude<keyof SetlistBrowsingServices, SevenServices>>().toEqualTypeOf<never>();
+    expectTypeOf<Exclude<keyof HostPlaylistServices, SevenServices>>().toEqualTypeOf<never>();
+    type Built = ReturnType<typeof createRunServices>;
+    expectTypeOf<keyof Built>().toEqualTypeOf<SevenServices>();
+    expectTypeOf<undefined extends Built[MusicBrainzService] ? true : false>().toEqualTypeOf<true>();
   });
 
   it("AC-10: the services built by createRunServices have exactly the six members", () => {
@@ -339,6 +348,7 @@ const CORE_VALUES = [
   "createMemorySettingsStore",
   "createMemorySetlistPlaylistRecords",
   "findArtists",
+  "suggestArtists",
   "listSetlists",
   "getSetlist",
   "prepareSetlist",
@@ -384,6 +394,8 @@ const CORE_VALUES = [
 const CORE_TYPES = [
   "ArtistCandidate",
   "ArtistCandidates",
+  "ArtistSuggestion",
+  "SuggestArtistsResult",
   "CreateOrUpdateResult",
   "HostPlaylistServices",
   "IncompleteStatus",
@@ -431,7 +443,9 @@ describe("the core entry point exports only what the web uses (X1)", () => {
     expectTypeOf<PreviewRow>().toHaveProperty("outcome");
     expectTypeOf<MatchPreview>().toHaveProperty("rows");
     expectTypeOf<PreparedSetlist>().toHaveProperty("keptPerformances");
-    expectTypeOf<keyof RunServices>().toEqualTypeOf<SixServices>();
+    expectTypeOf<keyof RunServices>().toEqualTypeOf<SevenServices>();
+    expectTypeOf<ArtistSuggestion>().toHaveProperty("source");
+    expectTypeOf<SuggestArtistsResult>().toHaveProperty("fallback");
     type Listed = [
       CreateOrUpdateResult,
       HostPlaylistServices,

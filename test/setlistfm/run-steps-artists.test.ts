@@ -41,15 +41,15 @@ const sharedFixtures = join(dirname(fileURLToPath(import.meta.url)), "..", "fixt
 const nirvanaJson = () => JSON.parse(readFileSync(join(sharedFixtures, "nirvana-53d60349-unknown-song.json"), "utf8"));
 
 const ARCTIC_MONKEYS_CANDIDATES = [
-  { name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID },
-  { name: "Arctic Monkeys Tribute", mbid: "5b0c1a4e-2f0e-4f1a-9a77-1d2b3c4d5e6f" },
-  { name: "The Arctic Monkeys Experience", mbid: "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f" },
+  { name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID, source: "setlistfm" },
+  { name: "Arctic Monkeys Tribute", mbid: "5b0c1a4e-2f0e-4f1a-9a77-1d2b3c4d5e6f", source: "setlistfm" },
+  { name: "The Arctic Monkeys Experience", mbid: "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f", source: "setlistfm" },
 ];
 
 const GENESIS_CANDIDATES = [
-  { name: "Genesis", mbid: GENESIS_UK_MBID, disambiguation: "English rock band" },
-  { name: "Genesis", mbid: GENESIS_US_MBID, disambiguation: "US psychedelic rock band" },
-  { name: "Genesis Owusu", mbid: GENESIS_OWUSU_MBID },
+  { name: "Genesis", mbid: GENESIS_UK_MBID, disambiguation: "English rock band", source: "setlistfm" },
+  { name: "Genesis", mbid: GENESIS_US_MBID, disambiguation: "US psychedelic rock band", source: "setlistfm" },
+  { name: "Genesis Owusu", mbid: GENESIS_OWUSU_MBID, source: "setlistfm" },
 ];
 
 const SIMON_MBID = "5d02f264-e225-41ff-83f7-d9b1f0b1874a";
@@ -79,6 +79,7 @@ function bonCandidates() {
     name: a.name,
     mbid: a.mbid,
     ...(a.disambiguation ? { disambiguation: a.disambiguation } : {}),
+    source: "setlistfm",
   }));
 }
 
@@ -158,14 +159,14 @@ describe("findArtists — autoPick (F1)", () => {
   it("AC-2: exactly one exact match → autoPick is that candidate (Arctic Monkeys)", async () => {
     const fakes = makeFakes([ok(loadFixture("search-arctic-monkeys.json"))]);
     const result = await findArtists(servicesFrom(fakes), "Arctic Monkeys");
-    expect(result.autoPick).toStrictEqual({ name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID });
+    expect(result.autoPick).toStrictEqual({ name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID, source: "setlistfm" });
     expect(result.autoPick).toEqual(result.candidates[0]);
   });
 
   it("AC-2: the exact match uses the normalised typed name (\"  arctic monkeys  \")", async () => {
     const fakes = makeFakes([ok(loadFixture("search-arctic-monkeys.json"))]);
     const result = await findArtists(servicesFrom(fakes), "  arctic monkeys  ");
-    expect(result.autoPick).toStrictEqual({ name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID });
+    expect(result.autoPick).toStrictEqual({ name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID, source: "setlistfm" });
     expect(result.candidates).toStrictEqual(ARCTIC_MONKEYS_CANDIDATES);
   });
 
@@ -181,7 +182,7 @@ describe("findArtists — autoPick (F1)", () => {
       ])),
     ]);
     const result = await findArtists(servicesFrom(fakes), typed);
-    expect(result.autoPick).toStrictEqual({ name: found, mbid });
+    expect(result.autoPick).toStrictEqual({ name: found, mbid, source: "setlistfm" });
     expect(result.candidates).toHaveLength(2);
   });
 
