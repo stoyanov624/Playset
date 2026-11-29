@@ -522,7 +522,7 @@ describe("when suggestions are asked for", () => {
     });
     const suggestions = controlledSuggestions();
     const { user } = open({ suggestArtists: suggestions.suggestArtists });
-    const announcements = recordAnnouncements();
+    const announcements = recordAnnouncements({ repeats: true });
     await user.type(combobox(), "arct");
     await wait(300);
     await suggestions.resolve(0, arctSuggestions());
