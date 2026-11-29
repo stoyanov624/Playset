@@ -491,6 +491,31 @@ describe("when suggestions are asked for", () => {
     await waitFor(() => expect(options()).toHaveLength(3));
   });
 
+  it("AC-6: an edit during the retry wait asks for nothing and leaves no list for an earlier text open", async () => {
+    const tooMany = new ApiCallError({
+      code: "RATE_LIMITED", message: "Too many suggestions from here.", hint: "Wait a moment, then type again.", retryAfterSeconds: 30,
+    });
+    const suggestions = controlledSuggestions();
+    const { user } = open({ suggestArtists: suggestions.suggestArtists });
+    await user.type(combobox(), "arct");
+    await wait(300);
+    await suggestions.resolve(0, arctSuggestions());
+    await waitFor(() => expectOptions(ARCT_OPTIONS));
+
+    await user.type(combobox(), "i");
+    await wait(300);
+    await suggestions.reject(1, tooMany);
+    await wait(50);
+
+    await user.type(combobox(), "c");
+    await wait(300);
+    await wait(1000);
+    expect(suggestions.calls.map((c) => c.name)).toEqual(["arct", "arcti"]);
+    expect(combobox().value).toBe("arctic");
+    expectPopupClosed();
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
   it("AC-6: Search still searches during the retry wait", async () => {
     const tooMany = new ApiCallError({
       code: "RATE_LIMITED", message: "Too many suggestions from here.", hint: "Wait a moment, then type again.", retryAfterSeconds: 30,
@@ -799,6 +824,30 @@ describe("keyboard", () => {
     await wait(300);
     expect(suggestions.calls.map((c) => c.name)).toEqual(["arct", "arcti"]);
     expectOptions(ARCT_OPTIONS);
+  });
+
+  it("AC-14: a highlight made on the earlier list while the new answer is pending does not carry over to a different answer", async () => {
+    const suggestions = controlledSuggestions();
+    const { api, user } = open({ suggestArtists: suggestions.suggestArtists, searchArtists: async () => arcticMonkeysCandidates() });
+    await user.type(combobox(), "arct");
+    await wait(300);
+    await suggestions.resolve(0, arctSuggestions());
+    await waitFor(() => expectOptions(ARCT_OPTIONS));
+
+    await user.type(combobox(), "i");
+    await wait(300);
+    expect(suggestions.calls.map((c) => c.name)).toEqual(["arct", "arcti"]);
+    expectOptions(ARCT_OPTIONS);
+    await user.keyboard("{ArrowDown}");
+
+    await suggestions.resolve(1, { artists: arctSuggestions().artists.slice(1) });
+    await waitFor(() => expectOptions(ARCT_OPTIONS.slice(1)));
+    expectHighlight(null);
+
+    await user.keyboard("{Enter}");
+    await screen.findByRole("heading", { level: 1, name: "Pick the Artist" });
+    expect(api.searchArtists.mock.calls.map((call) => call[0])).toEqual(["arcti"]);
+    expect(currentUrl()).toBe("/?artist=arcti");
   });
 
   it("AC-15: after Escape, ArrowDown shows the list again with the first option highlighted", async () => {
