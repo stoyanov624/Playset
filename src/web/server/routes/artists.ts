@@ -1,6 +1,6 @@
 // Finding a Show by Artist: the Artist search and an Artist's Setlist pages.
 import { Router } from "express";
-import { ArtistNotFoundError, findArtists, listSetlists, type ArtistCandidates } from "../../../core/index.js";
+import { ArtistNotFoundError, findArtists, listSetlists } from "../../../core/index.js";
 import {
   ROUTES,
   artistSetlistsParamsSchema,
@@ -18,7 +18,7 @@ export function artistRoutes({ services }: RouteContext): Router {
 
   router.get(ROUTES.artists, async (req, res) => {
     const { name } = parsed(artistsQuerySchema, req.query, CATALOGUE.artistNameInvalid);
-    let found: ArtistCandidates;
+    let found: Awaited<ReturnType<typeof findArtists>>;
     try {
       found = await findArtists(services, name);
     } catch (error) {
