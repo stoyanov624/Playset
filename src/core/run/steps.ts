@@ -8,20 +8,12 @@ import {
   type NotedSong,
   type Performance,
   type SetlistFmSetlist,
-  type Show,
 } from "../performances/index.js";
 import { setlistPlaylistDescription, setlistPlaylistName } from "../setlist-playlist/index.js";
-import type {
-  ArtistCandidates,
-  ArtistChooser,
-  LatestSetlistLookup,
-  LatestSetlistOptions,
-} from "../setlistfm/index.js";
+import type { ArtistCandidates } from "../setlistfm/index.js";
 import { throwIfCancelled, unlessCancelled } from "./cancellation.js";
 import { InvalidSetlistPageError } from "./errors.js";
 import type {
-  CreateSetlistPlaylistOptions,
-  CreatedPlaylist,
   MatchPreview,
   NotAdded,
   PrepareSetlistOptions,
@@ -104,16 +96,6 @@ function withVersion(setlist: SetlistFmSetlist): { versionId?: string } {
 /** One Setlist by its setlist.fm id, unchanged. */
 export function getSetlist(services: Pick<RunServices, "getSetlist">, setlistId: string): Promise<SetlistFmSetlist> {
   return services.getSetlist(setlistId);
-}
-
-/** The Artist's Latest Setlist, asking the chooser when the name is ambiguous. */
-export function findLatestSetlist(
-  services: Pick<RunServices, "findLatestSetlistByArtistName">,
-  name: string,
-  chooser: ArtistChooser,
-  options: LatestSetlistOptions,
-): Promise<LatestSetlistLookup> {
-  return services.findLatestSetlistByArtistName(name, chooser, options);
 }
 
 /**
@@ -201,16 +183,6 @@ async function searchMatches(
     misses: outcomes.filter(isMiss),
     playlistName: setlistPlaylistName(prepared.show),
   };
-}
-
-/** The Setlist Playlist of the Show, created and filled with the Matches. */
-export function createSetlistPlaylist(
-  services: Pick<RunServices, "createSetlistPlaylist">,
-  show: Show,
-  matches: Match[],
-  options: CreateSetlistPlaylistOptions,
-): Promise<CreatedPlaylist> {
-  return services.createSetlistPlaylist(show, matches, options);
 }
 
 /**

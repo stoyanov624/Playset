@@ -5,7 +5,6 @@ import {
   PlaylistRateLimitError,
   SpotifyPlaylistError,
   createSetlistPlaylist,
-  findPlaylistsNamed,
 } from "../../src/core/setlist-playlist";
 import {
   E6_PLAYLIST_ID,
@@ -16,8 +15,6 @@ import {
   TOKEN,
   captureError,
   createdPlaylistBody,
-  e3Page1,
-  e3Page2,
   e6Matches,
   e7Matches,
   errorText,
@@ -496,15 +493,8 @@ describe("Access token never leaks", () => {
 });
 
 describe("Only allowed Spotify endpoints", () => {
-  it("AC-22: every request across E3, E6, E7 and E11 goes to https://api.spotify.com/, never /v1/users/ or /tracks (E12)", async () => {
+  it("AC-22: every request across E6, E7 and E11 goes to https://api.spotify.com/, never /v1/users/ or /tracks (E12)", async () => {
     const all: RecordedRequest[] = [];
-
-    const e3 = fakeFetch([
-      { status: 200, body: e3Page1 },
-      { status: 200, body: e3Page2 },
-    ]);
-    await findPlaylistsNamed(FIXTURE_S_NAME, { accessToken: TOKEN, fetch: e3.fetch, sleep: fakeSleep().sleep });
-    all.push(...e3.requests);
 
     const e6 = fakeFetch([created(E6_PLAYLIST_ID), added]);
     await createSetlistPlaylist(fixtureS, e6Matches, { accessToken: TOKEN, fetch: e6.fetch, sleep: fakeSleep().sleep });
@@ -524,7 +514,7 @@ describe("Only allowed Spotify endpoints", () => {
     );
     all.push(...e11.requests);
 
-    expect(all.length).toBe(2 + 2 + 4 + 3);
+    expect(all.length).toBe(2 + 4 + 3);
     for (const request of all) {
       expect(request.url.startsWith("https://api.spotify.com/")).toBe(true);
       expect(request.url).not.toContain("/v1/users/");

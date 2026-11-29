@@ -1,28 +1,14 @@
-// The preview step (AC-15 to AC-17) and the create step (AC-18). Spotify is a fake: either the run's
-// fake services, a hand-made services object with only the needed service, or the real services the
-// core builds over a routed fake fetch. No network.
+// The preview step (AC-15 to AC-17). Spotify is a fake: either the run's fake services or a
+// hand-made services object with only the needed service. No network.
 import { getEventListeners } from "node:events";
 import { describe, expect, it } from "vitest";
 import {
-  NothingToAddError,
   RunCancelledError,
-  createMemorySettingsStore,
-  createRunServices,
   type Match,
   type MatchOutcome,
   type Performance,
 } from "../../src/core/index.js";
-import {
-  createSetlistPlaylist,
-  prepareSetlist,
-  previewMatches,
-  type RunServices,
-} from "../../src/core/run/index.js";
-import {
-  PartlyCreatedPlaylistError,
-  PlaylistRateLimitError,
-  SpotifyPlaylistError,
-} from "../../src/core/setlist-playlist";
+import { prepareSetlist, previewMatches, type RunServices } from "../../src/core/run/index.js";
 import { captureError, deferred, flush, within, type Deferred } from "./fixtures/call-recorder";
 import { makeFakeServices, match, type MatchSpec } from "./fixtures/fake-services";
 import {
@@ -31,16 +17,13 @@ import {
   NIRVANA_URIS,
   PORTLAND_PLAYLIST_NAME,
   PORTLAND_URIS,
-  PORTLAND_URL,
   nirvanaOutcomes,
   nirvanaTacoma,
   pearlJamOutcomes,
   pearlJamPortland,
   portlandOnlyUnknownSongs,
-  portlandShow,
   withSongs,
 } from "./fixtures/incomplete-setlists";
-import { json, makeFakeClock, makeRoutedFetch, type Route } from "./fixtures/real-service-fakes";
 import type { SetlistFmSetlist } from "../../src/core/performances";
 
 const ACCESS_TOKEN = "BQD3kx-test-token";
@@ -122,15 +105,33 @@ describe("previewMatches — M1 (Pearl Jam, Portland)", () => {
     expect(preview.playlistName).toBe(PORTLAND_PLAYLIST_NAME);
   });
 
-  it("AC-15: no duplicate-name check, no token request and no creation", async () => {
+  it("AC-15: no creation: the only service calls are the 3 Match searches, in played order", async () => {
     const events: string[] = [];
     const fake = makeFakeServices({ setlist: pearlJamPortland(), outcomes: pearlJamOutcomes }, events);
     const prepared = await prepare(pearlJamPortland());
-    await previewMatches(fake.services, prepared, ACCESS_TOKEN, { onProgress: () => {} });
-    expect(events.filter((e) => !e.startsWith("spotify:findMatch:"))).toEqual([]);
-    expect(fake.calls.findPlaylistsNamed).toEqual([]);
+    const preview = await previewMatches(fake.services, prepared, ACCESS_TOKEN, { onProgress: () => {} });
+    expect(events).toEqual(["spotify:findMatch:Release", "spotify:findMatch:Even Flow", "spotify:findMatch:Alive"]);
     expect(fake.calls.create).toEqual([]);
-    expect(fake.calls.getAccessToken).toBe(0);
+    expect(fake.calls.getSetlist).toEqual([]);
+    expect(preview.matches.map((m: Match) => m.uri)).toEqual(PORTLAND_URIS);
+  });
+
+  it("AC-15: no creation: services whose create and update fail if called still give the full preview", async () => {
+    const neverCalled = (name: string) => async () => {
+      throw new Error(`the preview must not call ${name}`);
+    };
+    const fake = makeFakeServices({ setlist: pearlJamPortland(), outcomes: pearlJamOutcomes });
+    const services = {
+      findMatch: fake.services.findMatch,
+      createSetlistPlaylist: neverCalled("createSetlistPlaylist"),
+      updateSetlistPlaylist: neverCalled("updateSetlistPlaylist"),
+      getSetlist: neverCalled("getSetlist"),
+    } as unknown as RunServices;
+    const prepared = await prepare(pearlJamPortland());
+    const preview = await previewMatches(services, prepared, ACCESS_TOKEN, { onProgress: () => {} });
+    expect(preview.playlistName).toBe(PORTLAND_PLAYLIST_NAME);
+    expect(preview.matches.map((m: Match) => m.uri)).toEqual(PORTLAND_URIS);
+    expect(fake.calls.findMatch.map((c) => c.performance.title)).toEqual(["Release", "Even Flow", "Alive"]);
   });
 
   it("AC-15: a services object with only the Match search is enough; each search gets the kept Performance itself and the token", async () => {
@@ -390,150 +391,5 @@ describe("previewMatches — cancellation", () => {
     });
     expect(preview.matches).toHaveLength(3);
     expect(fake.calls.findMatch).toHaveLength(3);
-  });
-});
-
-// ---------------------------------------------------------------- AC-18
-
-const PLAYLIST_ID = "5PqRsTuVwXyZaBcDeFgHiJ";
-const SHARE_URL = `https://open.spotify.com/playlist/${PLAYLIST_ID}`;
-
-/** The real services the core builds, over a fake Spotify that answers create and add-items. */
-function realSpotify(answers: { create?: () => Response; addItems?: () => Response } = {}) {
-  const clock = makeFakeClock();
-  const route: Route = (request) => {
-    if (request.url.pathname === "/v1/me/playlists" && request.method === "POST") {
-      if (answers.create) return answers.create();
-      return json(201, {
-        id: PLAYLIST_ID,
-        name: PORTLAND_PLAYLIST_NAME,
-        public: false,
-        uri: `spotify:playlist:${PLAYLIST_ID}`,
-        external_urls: { spotify: SHARE_URL },
-      });
-    }
-    if (request.url.pathname === `/v1/playlists/${PLAYLIST_ID}/items` && request.method === "POST") {
-      if (answers.addItems) return answers.addItems();
-      return json(201, { snapshot_id: "AAAAAgAAAAA" });
-    }
-    return json(404, undefined);
-  };
-  const http = makeRoutedFetch(route, clock);
-  const services = createRunServices({
-    fetch: http.fetch,
-    sleep: clock.sleep,
-    now: clock.now,
-    env: {},
-    settings: createMemorySettingsStore(),
-    startCallbackReceiver: async () => {
-      throw new Error("no login expected");
-    },
-  });
-  return { services, http, clock };
-}
-
-describe("createSetlistPlaylist — C1", () => {
-  it("AC-18: creates the private Setlist Playlist with today's name and description, adds 3 URIs in one request, returns the share link and 3 tracks", async () => {
-    const { services, http } = realSpotify();
-    const created = await createSetlistPlaylist(services, portlandShow, portlandMatches(), {
-      accessToken: ACCESS_TOKEN,
-      public: false,
-    });
-    expect(created.shareUrl).toBe(SHARE_URL);
-    expect(created.trackCount).toBe(3);
-
-    expect(http.requests.map((r) => `${r.method} ${r.url.pathname}`)).toEqual([
-      "POST /v1/me/playlists",
-      `POST /v1/playlists/${PLAYLIST_ID}/items`,
-    ]);
-    expect(JSON.parse(http.requests[0]!.body!)).toMatchObject({
-      name: PORTLAND_PLAYLIST_NAME,
-      public: false,
-      description: `Setlist from setlist.fm: ${PORTLAND_URL}`,
-    });
-    expect(JSON.parse(http.requests[1]!.body!).uris).toEqual(PORTLAND_URIS);
-    for (const r of http.requests) expect(r.headers.get("Authorization")).toBe(`Bearer ${ACCESS_TOKEN}`);
-  });
-
-  it("AC-18: the public choice makes a public Setlist Playlist", async () => {
-    const { services, http } = realSpotify();
-    await createSetlistPlaylist(services, portlandShow, portlandMatches(), { accessToken: ACCESS_TOKEN, public: true });
-    expect(JSON.parse(http.requests[0]!.body!)).toMatchObject({ name: PORTLAND_PLAYLIST_NAME, public: true });
-  });
-
-  it("AC-18: no Matches raises the existing nothing-to-add error and sends no request", async () => {
-    const { services, http } = realSpotify();
-    const err = await captureError(
-      createSetlistPlaylist(services, portlandShow, [], { accessToken: ACCESS_TOKEN, public: false }),
-    );
-    expect(err).toBeInstanceOf(NothingToAddError);
-    expect(http.requests).toEqual([]);
-  });
-
-  it("AC-18: a services object with only the create service of the real services is enough", async () => {
-    const { services, http } = realSpotify();
-    const onlyCreate: Pick<RunServices, "createSetlistPlaylist"> = { createSetlistPlaylist: services.createSetlistPlaylist };
-    const created = await createSetlistPlaylist(onlyCreate, portlandShow, portlandMatches(), {
-      accessToken: ACCESS_TOKEN,
-      public: false,
-    });
-    expect(created).toEqual({ id: PLAYLIST_ID, shareUrl: SHARE_URL, name: PORTLAND_PLAYLIST_NAME, trackCount: 3 });
-    expect(http.requests.map((r) => `${r.method} ${r.url.pathname}`)).toEqual([
-      "POST /v1/me/playlists",
-      `POST /v1/playlists/${PLAYLIST_ID}/items`,
-    ]);
-  });
-
-  it("AC-18: create answered 429 four times → the existing \"no playlist was created\" error with a rate-limit cause, after 4 requests and no add-items", async () => {
-    const { services, http, clock } = realSpotify({
-      create: () => json(429, { error: { status: 429, message: "API rate limit exceeded" } }, { "Retry-After": "2" }),
-    });
-    const err = await captureError(
-      createSetlistPlaylist(services, portlandShow, portlandMatches(), { accessToken: ACCESS_TOKEN, public: false }),
-    );
-    expect(err).toBeInstanceOf(SpotifyPlaylistError);
-    expect(err).not.toBeInstanceOf(PartlyCreatedPlaylistError);
-    expect((err as SpotifyPlaylistError).status).toBe(429);
-    expect((err as Error).message).toMatch(/no playlist was created/);
-    expect((err as Error).cause).toBeInstanceOf(PlaylistRateLimitError);
-    expect(http.requests.map((r) => `${r.method} ${r.url.pathname}`)).toEqual(Array(4).fill("POST /v1/me/playlists"));
-    expect(clock.sleeps.filter((ms) => ms === 2000)).toHaveLength(3);
-  });
-
-  it("AC-18: add-items answered 503 → the existing partly-created error with 0 of 3 added and the share link; no retry", async () => {
-    const { services, http } = realSpotify({
-      addItems: () => json(503, { error: { status: 503, message: "Service unavailable" } }),
-    });
-    const err = await captureError(
-      createSetlistPlaylist(services, portlandShow, portlandMatches(), { accessToken: ACCESS_TOKEN, public: false }),
-    );
-    expect(err).toBeInstanceOf(PartlyCreatedPlaylistError);
-    const partly = err as PartlyCreatedPlaylistError;
-    expect([partly.playlistId, partly.shareUrl, partly.tracksAdded, partly.totalMatches]).toEqual([PLAYLIST_ID, SHARE_URL, 0, 3]);
-    expect(partly.cause).toBeInstanceOf(SpotifyPlaylistError);
-    expect((partly.cause as SpotifyPlaylistError).status).toBe(503);
-    expect(http.requests.map((r) => `${r.method} ${r.url.pathname}`)).toEqual([
-      "POST /v1/me/playlists",
-      `POST /v1/playlists/${PLAYLIST_ID}/items`,
-    ]);
-  });
-
-  it("AC-18: 101 Matches → two add-items requests (100, then 1); the second failing gives partly created with 100 of 101 added", async () => {
-    const many = Array.from({ length: 101 }, (_, i) =>
-      match(`T${String(i).padStart(21, "0")}`, `Song ${i + 1}`, "Pearl Jam", "Some Album"),
-    );
-    let addCalls = 0;
-    const { services, http } = realSpotify({
-      addItems: () => (++addCalls === 1 ? json(201, { snapshot_id: "AAAAAgAAAAA" }) : json(500, { error: { status: 500, message: "Server error" } })),
-    });
-    const err = await captureError(
-      createSetlistPlaylist(services, portlandShow, many, { accessToken: ACCESS_TOKEN, public: false }),
-    );
-    expect(err).toBeInstanceOf(PartlyCreatedPlaylistError);
-    const partly = err as PartlyCreatedPlaylistError;
-    expect([partly.tracksAdded, partly.totalMatches, partly.shareUrl]).toEqual([100, 101, SHARE_URL]);
-    const adds = http.requests.filter((r) => r.url.pathname.endsWith("/items"));
-    expect(adds.map((r) => JSON.parse(r.body!).uris.length)).toEqual([100, 1]);
-    expect(JSON.parse(adds[1]!.body!).uris).toEqual([many[100]!.uri]);
   });
 });

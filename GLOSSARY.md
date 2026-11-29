@@ -29,7 +29,7 @@ A single slot in a **Setlist** where a song was played. When the same song is pl
 _Avoid_: Entry, item
 
 **Tape**:
-A **Performance** played as pre-recorded audio, such as an intro or outro, rather than performed live. A Tape goes into the **Setlist Playlist** only when the user opts in.
+A **Performance** played as pre-recorded audio, such as an intro or outro, rather than performed live. A Tape is never added to the **Setlist Playlist**.
 _Avoid_: Intro, outro, backing track
 
 **Cover**:
@@ -37,9 +37,6 @@ A **Performance** of a song written or first released by a different artist, the
 
 **Original Artist**:
 The artist whose song a **Cover** performs.
-
-**Latest Setlist**:
-The most recent **Setlist** for an **Artist** that contains at least one **Performance**. Placeholder setlists with no songs are ignored.
 
 **Unknown Song**:
 A **Performance** slot where a song was played but its title is not known. setlist.fm stores it as a song with an empty name and shows it as "(Unknown)". It cannot be matched, so it is never added to the **Setlist Playlist**; it is reported with its played position.
@@ -52,7 +49,7 @@ _Avoid_: Partial setlist, broken setlist
 ### Playlist side (Spotify)
 
 **Setlist Playlist**:
-A Spotify playlist that mirrors one **Setlist** in played order. The CLI makes a new one on every run; the web app keeps one per **Setlist** in the **Host Account** and updates it when the **Setlist** changes.
+A Spotify playlist that mirrors one **Setlist** in played order. The web app keeps one per **Setlist** in the **Host Account** and updates it when the **Setlist** changes.
 _Avoid_: Mix, concert playlist
 
 **Host Account**:

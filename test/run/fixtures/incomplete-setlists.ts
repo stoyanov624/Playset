@@ -14,11 +14,9 @@ const readJson = (path: string) => JSON.parse(readFileSync(path, "utf8"));
 
 // ---------------------------------------------------------------- U1 / T1 — Nirvana, Tacoma
 
-export const NIRVANA_URL =
+const NIRVANA_URL =
   "https://www.setlist.fm/setlist/nirvana/1987/community-world-theater-tacoma-wa-53d60349.html";
-export const NIRVANA_SETLIST_ID = "53d60349";
 export const NIRVANA_PLAYLIST_NAME = "Nirvana – 1987-04-18 – Tacoma";
-export const NIRVANA_SHARE_URL = "https://open.spotify.com/playlist/7GhIjKlMnOpQrStUvWxYzA";
 
 /** PRD 0011 U1: 9 Performances and 1 Unknown Song (after #7, info "Written as 'Dope Hippie' on the setlist"). */
 export const nirvanaTacoma = (): SetlistFmSetlist => readJson(join(sharedFixtures, "nirvana-53d60349-unknown-song.json"));
@@ -68,29 +66,15 @@ export const NIRVANA_URIS = [
   "spotify:track:0rXhJ9e3eDqUj1qJkC7m3M",
 ];
 
-// ---------------------------------------------------------------- N1 / T1b — Radiohead, note only
-
-export const RADIOHEAD_URL = "https://www.setlist.fm/setlist/radiohead/2026/o2-arena-london-england-2bf3d4e6.html";
-/** PRD 0011 N1: all songs named, Setlist note "Setlist incomplete". */
-export const radioheadNoteIncomplete = (): SetlistFmSetlist =>
-  readJson(join(sharedFixtures, "radiohead-2bf3d4e6-note-incomplete.json"));
-
 // ---------------------------------------------------------------- L1 — Pearl Jam
 
 const pearlJamPage1 = () => readJson(join(setlistFmFixtures, "setlists-pearl-jam-p1.json"));
 
 export const PORTLAND_URL = "https://www.setlist.fm/setlist/pearl-jam/2026/moda-center-portland-or-2bf1c8e4.html";
-export const VANCOUVER_URL =
-  "https://www.setlist.fm/setlist/pearl-jam/2026/rogers-arena-vancouver-bc-canada-3bf1a7c2.html";
 export const PORTLAND_PLAYLIST_NAME = "Pearl Jam – 2026-11-22 – Portland";
-export const VANCOUVER_PLAYLIST_NAME = "Pearl Jam – 2026-11-18 – Vancouver";
 
-/** L1's Latest Setlist: Portland, 3 Performances, 1 Unknown Song after #1. */
+/** The newest Pearl Jam Setlist with songs: Portland, 3 Performances, 1 Unknown Song after #1. */
 export const pearlJamPortland = (): SetlistFmSetlist => pearlJamPage1().setlist[1];
-/** L1's Seattle Setlist: 2 Performances, note "Show cut short after a power outage.". */
-export const pearlJamSeattle = (): SetlistFmSetlist => pearlJamPage1().setlist[2];
-/** L1's newest complete Setlist: Vancouver, 6 Performances (Yellow Ledbetter in Encore 1). */
-export const pearlJamVancouver = (): SetlistFmSetlist => pearlJamPage1().setlist[3];
 
 export const portlandShow: Show = {
   artist: "Pearl Jam",
@@ -98,13 +82,6 @@ export const portlandShow: Show = {
   city: "Portland",
   venue: "Moda Center",
   url: PORTLAND_URL,
-};
-export const vancouverShow: Show = {
-  artist: "Pearl Jam",
-  date: "2026-11-18",
-  city: "Vancouver",
-  venue: "Rogers Arena",
-  url: VANCOUVER_URL,
 };
 
 /** L1 — Spotify outcomes for Pearl Jam (every Performance has a Match). */
@@ -126,14 +103,6 @@ export const PORTLAND_URIS = [
   "spotify:track:4xGvbS8NnKtwKw5CXGkmA9",
   "spotify:track:2pN3kBT1hYiA4bBydDMYv4",
   "spotify:track:3VbM2t6DQHmPWdbTvKrNKz",
-];
-export const VANCOUVER_URIS = [
-  "spotify:track:4xGvbS8NnKtwKw5CXGkmA9",
-  "spotify:track:6rSFzV1CKBFnZ1EaPvcGSh",
-  "spotify:track:2pN3kBT1hYiA4bBydDMYv4",
-  "spotify:track:5Xak5fmy089t0FYmh3VJiY",
-  "spotify:track:3VbM2t6DQHmPWdbTvKrNKz",
-  "spotify:track:3Tz9GjB1xNnRdC3jGcvTBn",
 ];
 
 /** A copy of a setlist with other songs in one main Set (and optional other fields). */

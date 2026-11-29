@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createMemorySettingsStore, type SettingsStore } from "../../src/core/settings/index.js";
+import { createMemorySettingsStore } from "../../src/core/settings/index.js";
 import { ENV_API_KEY, ENV_CLIENT_ID, NEWER_TOKENS, TOKENS } from "./fixtures/temp-config";
 
 describe("memory settings store", () => {
@@ -53,10 +53,5 @@ describe("memory settings store", () => {
     const b = createMemorySettingsStore();
     await a.writeSpotifyTokens(TOKENS);
     expect(await b.readSpotifyTokens()).toBeUndefined();
-  });
-
-  it("has no config file path, since nothing lives on disk", () => {
-    const store: SettingsStore = createMemorySettingsStore();
-    expect(store.configFilePath).toBeUndefined();
   });
 });

@@ -22,7 +22,7 @@ Direction: `docs/phases/web-ui.md`, ADR 0001 (stateless steps), ADR 0002 (Host A
 ## Errors — generic codes, human words
 - One error handler at the end of the app. Every error leaves as `{ "error": { "code", "message", "hint"? } }` with the matching status.
 - `code` comes from a small fixed catalogue in the server (e.g. `INVALID_INPUT` 400, `NOT_FOUND` 404, `RATE_LIMITED` 429, `UPSTREAM_UNAVAILABLE` 502/503, `PLAYLISTS_UNAVAILABLE` 503 when the Host Account is not connected, `NOT_ADMIN` 401/403, `INTERNAL` 500). The client branches on `code` only.
-- `message` and `hint` are written for a visitor: a plain sentence saying what happened, and what to do next ("setlist.fm isn't answering right now." / "Try again in a minute."). Never pass a core `PlaysetError` message through verbatim — its wording targets the CLI (env vars, commands). Map each core error kind to a catalogue entry.
+- `message` and `hint` are written for a visitor: a plain sentence saying what happened, and what to do next ("setlist.fm isn't answering right now." / "Try again in a minute."). Never pass a core `PlaysetError` message through verbatim — its wording is written for developers, not Visitors. Map each core error kind to a catalogue entry.
 - Never in a response: stack, cause, upstream status/body, URLs with keys, ids of internal records, file paths, SQL, env names.
 - Unknown errors → `INTERNAL`, "Something went wrong on our side." / "Please try again in a minute." The full error (with cause) goes to the server log, secrets redacted.
 - 429 responses carry `Retry-After`.

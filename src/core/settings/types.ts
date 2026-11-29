@@ -1,6 +1,3 @@
-/** Environment variables, as in `process.env`. A key set to undefined counts as unset. */
-export type Env = Record<string, string | undefined>;
-
 /** The user's Playset settings. A setting that is missing or blank is absent. */
 export interface Settings {
   spotifyClientId?: string;
@@ -22,6 +19,4 @@ export interface SettingsStore {
   readSpotifyTokens(): Promise<SpotifyTokens | undefined>;
   /** Replaces the cached Spotify tokens. Never writes the settings. */
   writeSpotifyTokens(tokens: SpotifyTokens): Promise<void>;
-  /** The config file the settings come from; undefined when they do not live on disk. */
-  readonly configFilePath?: string;
 }

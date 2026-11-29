@@ -5,7 +5,6 @@ import tls from "node:tls";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   SetlistLinkError,
-  looksLikeSetlistFmLink,
   readSetlistId,
   type SetlistLinkErrorReason,
 } from "../../src/core/setlist-link/index.js";
@@ -181,63 +180,6 @@ describe("readSetlistId: rejecting unusable input", () => {
   });
 });
 
-describe("looksLikeSetlistFmLink: telling a link from an Artist name", () => {
-  it.each([
-    RADIOHEAD_SETLIST_LINK,
-    "  setlist.fm/setlist/radiohead/2025/o2-arena-london-england-6bb4a2fe.html ",
-    "HTTPS://DE.SETLIST.FM/setlist/radiohead/2025/o2-arena-london-england-6bb4a2fe.html",
-    "https://www.setlist.fm/setlists/radiohead-bd6bd12.html",
-    "https://www.setlist.fm/search?query=radiohead",
-    "https://www.setlist.fm/setlist/radiohead/2025/o2-arena-london-england.html",
-  ])("AC-15: answers yes for input on a setlist.fm host, whatever the path (%s)", (setlistFmLink) => {
-    expect(looksLikeSetlistFmLink(setlistFmLink)).toBe(true);
-  });
-
-  it.each([
-    "Radiohead",
-    "The Cure",
-    "Panic! at the Disco",
-    "Sunn O)))",
-    "Sigur Rós",
-    "AC/DC",
-    "R.E.M.",
-    "will.i.am",
-    "",
-    "   ",
-    "https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb",
-    "https://setlist.fm.evil.com/setlist/radiohead/2025/o2-arena-london-england-6bb4a2fe.html",
-    "evilsetlist.fm/setlist/radiohead/2025/o2-arena-london-england-6bb4a2fe.html",
-    "https://setlist.fm@evil.com/setlist/radiohead/2025/o2-arena-london-england-6bb4a2fe.html",
-  ])("AC-16: answers no for an Artist name, blank input or a non-setlist.fm host (%j)", (input) => {
-    expect(looksLikeSetlistFmLink(input)).toBe(false);
-  });
-
-  it.each(["%%%://///", "http://"])("AC-17: answers no without throwing for malformed input (%j)", (malformed) => {
-    expect(() => looksLikeSetlistFmLink(malformed)).not.toThrow();
-    expect(looksLikeSetlistFmLink(malformed)).toBe(false);
-  });
-
-  it("AC-17: never throws for odd inputs, only answers yes or no", () => {
-    const oddInputs = [
-      "://",
-      "https://[::1",
-      "setlist.fm:99999/x",
-      "\u0000",
-      "http://%zz",
-      "https:///setlist.fm",
-      "a".repeat(10_000),
-      "😀 setlist.fm",
-    ];
-    for (const input of oddInputs) {
-      let answer: unknown;
-      expect(() => {
-        answer = looksLikeSetlistFmLink(input);
-      }, JSON.stringify(input)).not.toThrow();
-      expect(typeof answer).toBe("boolean");
-    }
-  });
-});
-
 describe("purity: no network and the same answer every time", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -266,13 +208,6 @@ describe("purity: no network and the same answer every time", () => {
     const networkSpies = blockAllNetworkAccess();
     const results = [1, 2, 3].map(() => readSetlistId(RADIOHEAD_SETLIST_LINK));
     expect(results).toEqual([RADIOHEAD_SETLIST_ID, RADIOHEAD_SETLIST_ID, RADIOHEAD_SETLIST_ID]);
-    for (const spy of networkSpies) expect(spy).not.toHaveBeenCalled();
-  });
-
-  it("AC-18: checking an Artist name 3 times with the network blocked answers no each time and makes no request", () => {
-    const networkSpies = blockAllNetworkAccess();
-    const answers = [1, 2, 3].map(() => looksLikeSetlistFmLink("Radiohead"));
-    expect(answers).toEqual([false, false, false]);
     for (const spy of networkSpies) expect(spy).not.toHaveBeenCalled();
   });
 

@@ -1,7 +1,5 @@
-// The Setlist Playlist on Spotify: its name and description, the duplicate check, creating it, and
-// updating it in place.
+// The Setlist Playlist on Spotify: its name and description, creating it, and updating it in place.
 export { setlistPlaylistDescription, setlistPlaylistName } from "./name.js";
-export { findPlaylistsNamed, type ExistingPlaylist } from "./duplicate-check.js";
 export {
   createSetlistPlaylist,
   type CreateSetlistPlaylistOptions,

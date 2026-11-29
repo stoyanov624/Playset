@@ -422,13 +422,9 @@ export function makeHarness(opts: HarnessOptions = {}) {
     fetch: http.fetch,
     sleep: coreClock.sleep,
     now: coreClock.now,
-    env: {},
     settings: createMemorySettingsStore({
       settings: settingsKey === null ? { spotifyClientId: CLIENT_ID } : { setlistfmApiKey: settingsKey, spotifyClientId: CLIENT_ID },
     }),
-    startCallbackReceiver: async () => {
-      throw new Error("no Spotify login expected on the web server");
-    },
   });
 
   // The Match search, counted, held at a gate from the n-th search on, or replaced for one test.

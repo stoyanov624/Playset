@@ -4,9 +4,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { toPerformances, type Performance, type SetlistFmSetlist } from "../../src/core/performances";
 import { DescriptionTooLongError } from "../../src/core/setlist-playlist";
-import { prepareSetlist, runPlayset } from "../../src/core/run/index.js";
+import { prepareSetlist } from "../../src/core/run/index.js";
 import { deferred, flush } from "./fixtures/call-recorder";
-import { ExitPromptError, makeFakeFrontEnd, makeFakeServices } from "./fixtures/fake-services";
+import { DecisionAbandonedError } from "./fixtures/fake-services";
 import {
   NIRVANA_KEPT_TITLES,
   nirvanaShow,
@@ -17,7 +17,6 @@ import {
   withSongs,
 } from "./fixtures/incomplete-setlists";
 import {
-  FIXTURE_A_URL,
   announcedBerlinShow,
   fixtureA,
   fixtureAShow,
@@ -140,7 +139,7 @@ describe("prepareSetlist — Fixture A (R1)", () => {
   });
 
   it("AC-12: a failing decision (cancelled on the first Tape) passes on its error unchanged; no further Tape is asked", async () => {
-    const cancelled = new ExitPromptError();
+    const cancelled = new DecisionAbandonedError();
     const d = decision([{ throws: cancelled }, true]);
     let caught: unknown;
     try {
@@ -163,29 +162,8 @@ describe("prepareSetlist — Fixture A (R1)", () => {
     expect(prepared.notAdded[0]).toEqual({ name: "Astronomy Domine", reason: "tape" });
   });
 
-  it.each([
-    { label: "keep the first Tape, leave out the second", answers: [true, false] },
-    { label: "leave out every Tape", answers: [false, false] },
-    { label: "keep every Tape", answers: [true, true] },
-  ])("AC-13: $label → the not-added list and kept Performances are the ones runPlayset puts in its preview", async ({ answers }) => {
-    const events: string[] = [];
-    const fake = makeFakeServices({ setlist: fixtureA(), duplicates: [] }, events);
-    const ui = makeFakeFrontEnd({ tapeAnswers: answers, confirm: true }, events);
-    await runPlayset({
-      input: FIXTURE_A_URL,
-      options: { tapes: "ask", confirm: "ask", public: false, dryRun: true },
-      frontEnd: ui.frontEnd,
-      services: fake.services,
-    });
-    const prepared = await prepareSetlist(fixtureA(), { keepTape: decision(answers).keepTape });
-    expect(prepared.notAdded).toEqual(ui.record.previews[0].notAdded);
-    expect(prepared.keptPerformances).toEqual(
-      ui.record.previews[0].rows.map((r: { performance: Performance }) => r.performance),
-    );
-  });
-
   it("AC-12: a decision failing on the second Tape passes on its error unchanged; the first Tape was asked, nothing more", async () => {
-    const cancelled = new ExitPromptError();
+    const cancelled = new DecisionAbandonedError();
     const d = decision([true, { throws: cancelled }]);
     const err = await prepareSetlist(fixtureA(), { keepTape: d.keepTape }).then(
       () => "resolved",
@@ -197,7 +175,7 @@ describe("prepareSetlist — Fixture A (R1)", () => {
   });
 
   it("AC-12: a decision that throws at once (not a rejected promise) is passed on as the step's rejection, unchanged", async () => {
-    const cancelled = new ExitPromptError();
+    const cancelled = new DecisionAbandonedError();
     let asked = 0;
     const keepTape = (_tape: Performance): Promise<boolean> => {
       asked++;

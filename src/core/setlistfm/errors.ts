@@ -1,15 +1,15 @@
 import { PlaysetError } from "../http/index.js";
 
-/** No setlist.fm API key in the environment or the config file. */
+/** No setlist.fm API key in the settings store. */
 export class MissingSetlistFmApiKeyError extends PlaysetError {
   /** User-facing hint: where to get a key and where to put it. */
   declare readonly hint: string;
 
-  constructor(configFile: string) {
+  constructor() {
     super("No setlist.fm API key found.", {
       hint:
-        "Get a setlist.fm API key at https://www.setlist.fm/settings/api, then either set the " +
-        `SETLISTFM_API_KEY environment variable or add "setlistfmApiKey" to ${configFile}.`,
+        'Get a setlist.fm API key at https://www.setlist.fm/settings/api and pass it as "setlistfmApiKey" ' +
+        "in the settings store given to Playset.",
     });
   }
 }
@@ -51,19 +51,5 @@ export class SetlistNotFoundError extends PlaysetError {
 export class ArtistNotFoundError extends PlaysetError {
   constructor(readonly artistName: string) {
     super(`No Artist named "${artistName}" found on setlist.fm.`);
-  }
-}
-
-/** The chooser cancelled instead of picking an Artist. */
-export class ArtistChoiceCancelledError extends PlaysetError {
-  constructor() {
-    super("Choosing the Artist was cancelled.");
-  }
-}
-
-/** No Setlist with at least one Performance among the Artist's recent setlists. */
-export class NoSetlistError extends PlaysetError {
-  constructor(readonly artistName: string) {
-    super(`No played Setlist found on setlist.fm for ${artistName}.`);
   }
 }

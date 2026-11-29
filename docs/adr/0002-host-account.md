@@ -1,5 +1,7 @@
 # The web app creates every Setlist Playlist in one Host Account
 
+Superseded in part by [ADR 0003](0003-web-only-front-end.md): the CLI, and with it per-user login and private playlists, is gone.
+
 Spotify Development Mode lets at most 5 allowlisted accounts log in to an app, and extended quota is not available to personal projects, so "each visitor logs in" caps the web app at 5 people. We chose instead that visitors never log in: the server creates every Setlist Playlist, public, in a single **Host Account**, keeps one per Setlist (updated in place when the Setlist changes) and records them in a SQLite file, which also gives usage numbers. Whoever logs in with Spotify as the Host Account (id checked against config) is the admin; there is no password.
 
 ## Consequences

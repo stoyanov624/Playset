@@ -1,80 +1,46 @@
-// The Playset core for any front-end: one run from a setlist.fm link or Artist name to a Setlist Playlist
-// (or the same run as stateless steps, for front-ends that keep no run in flight),
-// the real setlist.fm and Spotify services behind it, the settings stores, and every error a run can raise.
-// No terminal or UI code lives here; every question to the user goes through the injected RunFrontEnd.
+// The Playset core for the web app: the stateless steps from finding an Artist to the Host Account's one
+// Setlist Playlist per Setlist, the real setlist.fm and Spotify services behind them, the memory settings
+// store and records, the Spotify login calls for the Host Account, and every error a step can raise.
+// No terminal or UI code lives here.
 export {
   InvalidSetlistPageError,
   MissingSetlistVersionError,
+  PartlyUpdatedPlaylistError,
   RunCancelledError,
-  RunInputError,
   SetlistChangedError,
   createMemorySetlistPlaylistRecords,
   createOrUpdateSetlistPlaylist,
   createRunServices,
-  createSetlistPlaylist,
   findArtists,
-  findLatestSetlist,
   findSetlistPlaylist,
   getSetlist,
   listSetlists,
   prepareSetlist,
   previewMatches,
-  runPlayset,
-  type CompleteSetlistOffer,
   type CreateOrUpdateResult,
-  type CreateOrUpdateSetlistPlaylistOptions,
-  type CreateSetlistPlaylistOptions,
-  type CreatedPlaylist,
   type HostPlaylistServices,
-  type HostServices,
   type MatchPreview,
-  type MatchProgress,
   type NotAdded,
-  type NotAddedSong,
-  type NotAddedUnknownSong,
-  type PlaylistLink,
   type PreparedSetlist,
   type PrepareSetlistOptions,
-  type Preview,
-  type PreviewMatchesOptions,
   type PreviewRow,
-  type RunFrontEnd,
-  type RunOptions,
-  type RunOutcome,
-  type RunRequest,
   type RunServices,
-  type RunServicesDeps,
   type SetlistBrowsingServices,
-  type SetlistPlaylistLookup,
   type SetlistPlaylistRecord,
   type SetlistPlaylistRecords,
-  type SetlistSummary,
   type SetlistSummaryPage,
-  type ShowSummary,
 } from "./run/index.js";
-export {
-  SetlistLinkError,
-  looksLikeSetlistFmLink,
-  readSetlistId,
-  type SetlistLinkErrorReason,
-} from "./setlist-link/index.js";
+export { SetlistLinkError, readSetlistId } from "./setlist-link/index.js";
 export type { IncompleteStatus, Performance, SetlistFmSetlist, Show } from "./performances/index.js";
 export {
   SpotifySearchError,
   SpotifySearchRateLimitError,
   type Match,
   type MatchOutcome,
-  type Miss,
 } from "./matching/index.js";
 export {
-  AccessDeniedError,
-  AuthorizationError,
-  InvalidPortError,
-  MissingClientIdError,
-  PortInUseError,
   RateLimitError,
   SpotifyAccountError,
-  StateMismatchError,
   TokenError,
   buildAuthorizeUrl,
   computeCodeChallenge,
@@ -83,9 +49,6 @@ export {
   generateCodeVerifier,
   generateState,
   refreshAccessToken,
-  startLoopbackReceiver,
-  type AuthorizationResult,
-  type CallbackReceiver,
   type SpotifyAccount,
   type TokenGrant,
 } from "./spotify-auth/index.js";
@@ -93,42 +56,17 @@ export {
   DescriptionTooLongError,
   NothingToAddError,
   PartlyCreatedPlaylistError,
-  PartlyUpdatedPlaylistError,
   PlaylistRateLimitError,
   SpotifyPlaylistError,
-  type CreatedSetlistPlaylist,
-  type PlaylistToUpdate,
-  type SetlistPlaylistUpdate,
-  type ExistingPlaylist,
 } from "./setlist-playlist/index.js";
 export {
-  ArtistChoiceCancelledError,
   ArtistNotFoundError,
   MissingSetlistFmApiKeyError,
-  NoSetlistError,
   SetlistFmRateLimitError,
   SetlistFmRequestError,
   SetlistNotFoundError,
   type ArtistCandidate,
   type ArtistCandidates,
-  type ArtistChooser,
-  type LatestSetlistLookup,
-  type LatestSetlistOptions,
-  type SetlistPage,
 } from "./setlistfm/index.js";
-export {
-  createFileSettingsStore,
-  createMemorySettingsStore,
-  type Env,
-  type Settings,
-  type SettingsStore,
-  type SpotifyTokens,
-} from "./settings/index.js";
-export {
-  HttpError,
-  PlaysetError,
-  type FetchLike,
-  type HttpErrorKind,
-  type PlaysetErrorOptions,
-  type Sleep,
-} from "./http/index.js";
+export { createMemorySettingsStore } from "./settings/index.js";
+export { HttpError, PlaysetError } from "./http/index.js";

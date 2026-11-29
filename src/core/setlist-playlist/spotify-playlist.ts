@@ -1,11 +1,11 @@
 // Where Setlist Playlists live on Spotify: the Web API addresses for the user's playlists, the playlist
-// shape that both the duplicate check and the creation give back, and the share link anyone can open.
+// shape the creation gives back, and the share link anyone can open.
 
 /** Every playlist request goes to this host; a link pointing anywhere else is never followed. */
 export const SPOTIFY_HOST = "https://api.spotify.com/";
 const SPOTIFY_API = `${SPOTIFY_HOST}v1`;
 
-/** The current user's playlists: listed for the duplicate check, and where a new playlist is created. */
+/** The current user's playlists: where a new playlist is created. */
 export const MY_PLAYLISTS_URL = `${SPOTIFY_API}/me/playlists`;
 
 /** A playlist's own address, where its name and description are changed. */

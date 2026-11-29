@@ -1,7 +1,6 @@
 // The list-Setlists step (AC-4 to AC-8): one page of an Artist's Setlists, summarised, driven
 // through the real setlist.fm client with a scripted fake fetch (no network).
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { PlaysetError } from "../../src/core/index.js";
 import { toPerformances, type SetlistFmSetlist } from "../../src/core/performances";
 import { InvalidSetlistPageError, listSetlists } from "../../src/core/run/index.js";
@@ -15,11 +14,9 @@ import {
   makeClient,
   makeFakes,
   makeSetlist,
-  makeTempRoot,
   networkFailure,
   notFound,
   ok,
-  removeTempRoot,
   serviceUnavailable,
   setlistsPage,
   tooManyRequests,
@@ -271,17 +268,9 @@ describe("listSetlists — paging edge cases (P3)", () => {
   });
 
   describe("without an API key", () => {
-    let root: string;
-    beforeEach(async () => {
-      root = await makeTempRoot();
-    });
-    afterEach(async () => {
-      await removeTempRoot(root);
-    });
-
-    it("AC-6: no API key anywhere passes on the missing-API-key error, with no request", async () => {
+    it("AC-6: no API key in the settings store passes on the missing-API-key error, with no request", async () => {
       const fakes = makeFakes([ok(loadFixture("setlists-pearl-jam-p1.json"))]);
-      const services = servicesFrom(fakes, { env: {}, configDir: join(root, "playset") });
+      const services = servicesFrom(fakes, { apiKey: null });
       const err = await captureError(listSetlists(services, PEARL_JAM_MBID, 1));
       expect(err).toBeInstanceOf(MissingSetlistFmApiKeyError);
       expect(fakes.fetch).not.toHaveBeenCalled();

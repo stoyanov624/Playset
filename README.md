@@ -1,9 +1,6 @@
 # Playset
 
-Turns a [setlist.fm](https://www.setlist.fm) Setlist into a Spotify playlist, with every song in played order. It comes as two front-ends on one core:
-
-- **`playset` CLI** — makes the playlist in your own Spotify account.
-- **Web app** — Visitors search an Artist, pick a Show and get a public playlist made in one shared Spotify account (the Host Account). An admin page shows its status and usage.
+Turns a [setlist.fm](https://www.setlist.fm) Setlist into a Spotify playlist, with every song in played order. It is a web app: Visitors search an Artist, pick a Show and get a public playlist made in one shared Spotify account (the Host Account). An admin page shows its status and usage.
 
 Words such as Setlist, Show, Tape, Match and Host Account are defined in [`GLOSSARY.md`](GLOSSARY.md).
 
@@ -14,8 +11,7 @@ Words such as Setlist, Show, Tape, Match and Host Account are defined in [`GLOSS
 - **A Spotify app**, created at <https://developer.spotify.com/dashboard>:
   - The app owner needs Spotify Premium.
   - Under **Redirect URIs** add, exactly (`127.0.0.1`, not `localhost`):
-    - `http://127.0.0.1:8888/callback` — for the CLI (port from `PLAYSET_AUTH_PORT`, default 8888)
-    - `http://127.0.0.1:3000/admin/callback` — for the web app (port from `PLAYSET_WEB_PORT`, default 3000)
+    - `http://127.0.0.1:3000/admin/callback` (port from `PLAYSET_WEB_PORT`, default 3000)
   - Under **User Management** add every Spotify account that will log in (at most 5 in Development Mode).
   - Copy the app's **Client ID**. No client secret is used.
 
@@ -24,38 +20,6 @@ Then install:
 ```sh
 npm ci
 ```
-
-## CLI
-
-Give the CLI your keys, either as environment variables or in `~/.config/playset/config.json`:
-
-```sh
-export SETLISTFM_API_KEY=your-setlistfm-key
-export SPOTIFY_CLIENT_ID=your-spotify-client-id
-```
-
-```json
-{ "setlistfmApiKey": "your-setlistfm-key", "spotifyClientId": "your-spotify-client-id" }
-```
-
-Run it from source:
-
-```sh
-npm run dev -- "https://www.setlist.fm/setlist/arctic-monkeys/2023/....html"
-npm run dev -- "Arctic Monkeys"          # the Artist's Latest Setlist
-npm run dev -- "Arctic Monkeys" --dry-run # preview the Matches, create nothing
-npm run dev                               # no arguments: opens the playset › shell
-```
-
-Or build it once and use the `playset` command:
-
-```sh
-npm run build
-npm link        # puts `playset` on your PATH
-playset --help
-```
-
-The first run opens a Spotify login in your browser; the token is then cached in `~/.config/playset/spotify-token.json`. Useful flags: `--yes`, `--public`, `--tapes` / `--no-tapes`, `--dry-run`. Set `PLAYSET_DEBUG=1` for stack traces.
 
 ## Web app
 
@@ -115,6 +79,6 @@ It forwards `/api` and `/admin` to the server on `PLAYSET_WEB_PORT`.
 | `npm test` | All tests (Vitest; no network) |
 | `npm run typecheck` | TypeScript check |
 | `npm run lint` | oxlint |
-| `npm run build` | CLI bundle (`dist/cli.js`) and web client (`dist/web`) |
+| `npm run build` | Web client (`dist/web`) |
 
 How the code is organised and the agreed product rules are in [`CLAUDE.md`](CLAUDE.md); the feature specs are in [`docs/prd/`](docs/prd/).
