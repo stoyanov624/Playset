@@ -117,7 +117,9 @@ export function createRequester(policy: RequestPolicy, deps: RequesterDeps = {})
         continue;
       }
       if (policy.busyStatuses?.includes(response.status)) {
-        heldBackUntil = now() + Math.min(retryAfterMs(response.headers.get("Retry-After")), MAX_BUSY_HOLD_BACK_MS);
+        // Each busy answer holds back on its own, so a later, shorter Retry-After never shortens an earlier one.
+        const busyUntil = now() + Math.min(retryAfterMs(response.headers.get("Retry-After")), MAX_BUSY_HOLD_BACK_MS);
+        heldBackUntil = Math.max(heldBackUntil ?? 0, busyUntil);
         // The busy answer's body is never read; dropping it frees the connection at once.
         void response.body?.cancel().catch(() => {});
         throw new HttpError(redact(`${policy.name} is busy (HTTP ${response.status}).`), {
