@@ -1,7 +1,7 @@
 // Artist suggestions for the Artist field: asked for once the Visitor stops typing, cancelled when
 // the text moves on, kept for the visit, and silent when they fail, so they never get in the way
 // of Search.
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { LIMITS, type ArtistSuggestion, type ArtistSuggestionsResponse } from "../../shared/index.js";
 import { ApiCallError } from "../api/index.js";
@@ -47,6 +47,10 @@ function listOf(answer: ArtistSuggestionsResponse): SuggestionsView {
     : { kind: "list", artists: answer.artists, musicBrainz: isMusicBrainzAnswer(answer.artists) };
 }
 
+function suggestionsKey(text: string) {
+  return ["artist-suggestions", text] as const;
+}
+
 /** The highlighted option, tied to the list it was highlighted in. */
 interface Highlight {
   artists: ArtistSuggestion[];
@@ -73,6 +77,7 @@ interface ArtistSuggestions {
  */
 export function useArtistSuggestions(resetKey: string): ArtistSuggestions {
   const api = useApi();
+  const queryClient = useQueryClient();
   const announce = useAnnounce();
   const [settled, setSettled] = useState<Settled | null>(null);
   const [waiting, setWaiting] = useState(false);
@@ -105,7 +110,7 @@ export function useArtistSuggestions(resetKey: string): ArtistSuggestions {
 
   // Leaving the text (a new key, or no key) aborts its request, since the signal is passed on.
   const query = useQuery({
-    queryKey: ["artist-suggestions", settled?.text ?? ""] as const,
+    queryKey: suggestionsKey(settled?.text ?? ""),
     queryFn: ({ queryKey: [, name], signal }) => api.suggestArtists(name, signal),
     enabled: settled !== null,
   });
@@ -164,8 +169,10 @@ export function useArtistSuggestions(resetKey: string): ArtistSuggestions {
     timer.current = setTimeout(() => {
       setWaiting(false);
       // Asking again before a rate limit's wait is over would only be refused again, and a list
-      // for an earlier text would no longer match what the Visitor typed.
-      if (Date.now() < blockedUntil.current) {
+      // for an earlier text would no longer match what the Visitor typed. A text answered earlier
+      // in the visit still shows its answer: that needs no request.
+      const answered = queryClient.getQueryData<ArtistSuggestionsResponse>(suggestionsKey(text)) !== undefined;
+      if (Date.now() < blockedUntil.current && !answered) {
         setCarried(CLOSED);
         return;
       }
