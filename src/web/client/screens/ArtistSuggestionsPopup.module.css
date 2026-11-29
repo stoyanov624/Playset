@@ -1,0 +1,62 @@
+/* In the page flow right under the input: it pushes what follows down, with no overlay or shadow. */
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  color: var(--color-ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.list {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  border: var(--border-control);
+  border-radius: var(--radius-none);
+  background: var(--color-paper);
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  min-block-size: var(--target);
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.option + .option {
+  border-top: var(--border-hair);
+}
+
+/* The keyboard highlight: a full outline on all four sides, never a side bar or the pink fill. */
+.option[aria-selected="true"] {
+  background: var(--color-sunk);
+  outline: var(--focus-ring-width) solid var(--color-spike);
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+@media (hover: hover) {
+  .option:hover {
+    background: var(--color-sunk);
+  }
+}
+
+.name {
+  font-family: var(--font-text);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.disambiguation {
+  color: var(--color-ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  overflow-wrap: anywhere;
+}

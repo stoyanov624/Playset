@@ -17,6 +17,11 @@
   gap: var(--space-3);
 }
 
+/* The input with its suggestions right under it, so on wide screens they span the input only. */
+.field {
+  min-inline-size: 0;
+}
+
 .input {
   box-sizing: border-box;
   inline-size: 100%;
@@ -55,9 +60,11 @@
 @media (min-width: 48rem) {
   .row {
     flex-direction: row;
+    align-items: flex-start;
   }
 
-  .input {
+  .input,
+  .field {
     flex: 1;
   }
 
@@ -67,7 +74,12 @@
     align-items: flex-start;
   }
 
-  .invalid .input {
+  .invalid .input,
+  .invalid .field {
     flex: none;
+  }
+
+  .invalid .field {
+    align-self: stretch;
   }
 }

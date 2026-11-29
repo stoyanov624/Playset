@@ -2,6 +2,7 @@
 import type {
   AdminStatusResponse,
   ArtistSetlistsResponse,
+  ArtistSuggestionsResponse,
   ArtistsResponse,
   CreatePlaylistResponse,
   PreviewProgress,
@@ -17,6 +18,8 @@ export interface PreviewOptions {
 
 export interface PlaysetApi {
   searchArtists: (name: string, signal?: AbortSignal) => Promise<ArtistsResponse>;
+  /** The name is sent as given; the Artist field trims it and checks its length before asking. */
+  suggestArtists: (name: string, signal?: AbortSignal) => Promise<ArtistSuggestionsResponse>;
   getArtistSetlists: (mbid: string, page: number, signal?: AbortSignal) => Promise<ArtistSetlistsResponse>;
   readSetlistLink: (url: string, signal?: AbortSignal) => Promise<SetlistLinksResponse>;
   getSetlist: (id: string, signal?: AbortSignal) => Promise<SetlistResponse>;
