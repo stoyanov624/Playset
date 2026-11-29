@@ -946,6 +946,40 @@ describe("keyboard", () => {
     expectHighlight(2);
   });
 
+  it("AC-14: moving the highlight brings the highlighted option into view", async () => {
+    // Focus stays in the input, so the browser never scrolls to the highlighted option by itself;
+    // a long list on a small screen would hide it below the fold. jsdom has no layout, so the test
+    // watches the request to scroll instead of a scroll position.
+    const proto = Element.prototype as { scrollIntoView?: Element["scrollIntoView"] };
+    const hadOwn = Object.prototype.hasOwnProperty.call(proto, "scrollIntoView");
+    const original = proto.scrollIntoView;
+    const scrolled: Array<{ element: Element; options: unknown }> = [];
+    proto.scrollIntoView = function (this: Element, options?: boolean | ScrollIntoViewOptions) {
+      scrolled.push({ element: this, options });
+    };
+    try {
+      const { user } = await startWithArctList();
+      // Answers arriving and the pointer resting on an option move nothing by keyboard: no scroll.
+      await user.hover(screen.getByRole("option", { name: /^The Arctic Monkeys/ }));
+      expect(scrolled).toEqual([]);
+
+      await user.keyboard("{ArrowDown}");
+      expectHighlight(0);
+      const first = screen.getByRole("option", { name: /^Arctic Monkeys\s*English rock band/ });
+      expect(scrolled.at(-1)).toEqual({ element: first, options: { block: "nearest" } });
+
+      scrolled.length = 0;
+      await user.keyboard("{ArrowUp}");
+      expectHighlight(2);
+      const last = screen.getByRole("option", { name: /^Arctic Monkeys Tribute$/ });
+      expect(scrolled.at(-1)).toEqual({ element: last, options: { block: "nearest" } });
+      expect(scrolled.every((call) => call.element === last)).toBe(true);
+    } finally {
+      if (hadOwn && original) proto.scrollIntoView = original;
+      else delete proto.scrollIntoView;
+    }
+  });
+
   it("AC-14: an edit removes the highlight while the list waits for the new answer", async () => {
     const suggestions = controlledSuggestions();
     const { user } = open({ suggestArtists: suggestions.suggestArtists });
