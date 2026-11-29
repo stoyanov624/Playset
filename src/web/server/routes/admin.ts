@@ -180,7 +180,10 @@ export function adminRoutes(context: AdminContext): Router {
     // is present. Only the MusicBrainz contact is optional.
     const status: AdminStatusResponse = {
       hostAccount,
-      config: CONFIG_ITEMS.map((name) => ({ name, present: name !== "MusicBrainz contact" || config.musicBrainzContact !== undefined })),
+      config: CONFIG_ITEMS.map((name) => ({
+        name,
+        present: name !== "MusicBrainz contact" || config.musicBrainzContact !== undefined,
+      })),
       usage: await events.readUsage(today),
       rateLimitHitsToday: rateLimitHits.count(today),
     };

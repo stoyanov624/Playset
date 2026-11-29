@@ -146,7 +146,10 @@ export function createApp(deps: AppDeps): express.Express {
   app.use(
     artistRoutes(context),
     suggestionRoutes(context),
-    setlistRoutes(context), previewRoutes(context), createRoutes(context));
+    setlistRoutes(context),
+    previewRoutes(context),
+    createRoutes(context),
+  );
   app.use("/api", () => {
     throw new VisitorError(CATALOGUE.nothingHere);
   });

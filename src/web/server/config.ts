@@ -145,10 +145,14 @@ export function readWebConfig(env: Env): WebConfig {
 /** The MusicBrainz settings of the core's services. */
 type MusicBrainzOptions = NonNullable<Parameters<typeof createRunServices>[0]["musicBrainz"]>;
 
-/** Playset's own version, which MusicBrainz asks to see in the User-Agent next to the contact. */
-const APP_VERSION = (
-  JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")) as { version: string }
-).version;
+/**
+ * Playset's own version, which MusicBrainz asks to see in the User-Agent next to the contact. Read only
+ * when the fallback is on, so importing the config never touches the file system.
+ */
+function appVersion(): string {
+  const packageFile = new URL("../../../package.json", import.meta.url);
+  return (JSON.parse(readFileSync(packageFile, "utf8")) as { version: string }).version;
+}
 
 /**
  * The core's MusicBrainz settings, or undefined when no contact is set: then the typo fallback stays off,
@@ -160,5 +164,5 @@ export function musicBrainzOptions(config: WebConfig, logger: Logger): MusicBrai
     logger.info("The MusicBrainz fallback is off: PLAYSET_MUSICBRAINZ_CONTACT is not set.");
     return undefined;
   }
-  return { contact, appVersion: APP_VERSION };
+  return { contact, appVersion: appVersion() };
 }
