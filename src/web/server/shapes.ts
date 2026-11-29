@@ -46,12 +46,14 @@ export function checked<T>(schema: Schema<T>, what: string, value: unknown): T {
 const optional = <K extends string, V>(key: K, value: V | undefined): Partial<Record<K, V>> =>
   value === undefined ? {} : ({ [key]: value } as Record<K, V>);
 
+/** Every candidate the core finds today comes from setlist.fm's Artist search. */
 export function artistsResponseOf({ candidates }: ArtistCandidates): ArtistsResponse {
   return {
     artists: candidates.map(({ name, mbid, disambiguation }) => ({
       name,
       mbid,
       ...optional("disambiguation", disambiguation),
+      source: "setlistfm",
     })),
   };
 }
