@@ -18,6 +18,10 @@ _Avoid_: Gig, event, concert (in code/docs)
 The performer the **Setlist** belongs to.
 _Avoid_: Band, act, performer
 
+**Artist suggestion**:
+An **Artist** offered for a name the **Visitor** has typed so far: setlist.fm's when it knows any, otherwise a close MusicBrainz match. Each says where it came from.
+_Avoid_: Autocomplete result, hint
+
 **Set**:
 One labelled section of a **Setlist**, such as the main set, an acoustic set or an **Encore**.
 
