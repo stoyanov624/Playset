@@ -59,6 +59,8 @@ export interface FailureLog {
   failedAfterLeaving(error: unknown): void;
   /** Logs a usage event that couldn't be saved; the Visitor's playlist exists all the same. */
   eventNotRecorded(error: unknown): void;
+  /** Logs that MusicBrainz didn't answer for a suggestions lookup; no typed name, so no Visitor input is kept. */
+  musicBrainzUnavailable(): void;
   /** Logs a Host login that failed after Spotify was asked, with the code the admin page is sent. */
   hostLoginFailed(code: ErrorCode, level: "warn" | "error", error: unknown): void;
 }
@@ -99,6 +101,9 @@ export function createFailureLog(logger: Logger, redact: (text: string) => strin
     eventNotRecorded(error) {
       // The Visitor's answer is unharmed and the store's message says what failed; no stack is needed.
       write("warn", "Usage event not recorded", error, false);
+    },
+    musicBrainzUnavailable() {
+      logger.warn("MusicBrainz didn't answer; suggestions came from setlist.fm only.");
     },
     hostLoginFailed(code, level, error) {
       write(level, `Host login ended with ${code}`, error);

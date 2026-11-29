@@ -21,6 +21,7 @@ import {
   createHostTokenSource,
   createRateLimitHitCounter,
   createSqliteStore,
+  musicBrainzOptions,
   readWebConfig,
   type HostLogin,
   type Logger,
@@ -64,10 +65,12 @@ function start(config: WebConfig): void {
     fetchAccount: (accessToken) => fetchSpotifyAccount(spotify, accessToken),
     refresh: (refreshToken) => refreshAccessToken(spotify, { clientId, refreshToken }),
   };
+  const musicBrainz = musicBrainzOptions(config, logger);
   const services = createRunServices({
     settings: createMemorySettingsStore({
       settings: { setlistfmApiKey: config.setlistFmApiKey, spotifyClientId: config.spotifyClientId },
     }),
+    ...(musicBrainz === undefined ? {} : { musicBrainz }),
   });
   const app = createApp({
     config,
