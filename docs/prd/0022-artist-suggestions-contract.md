@@ -24,7 +24,7 @@ The contract describes the Artist suggestions route, its query, its answer and t
 - **No on/off field for the MusicBrainz fallback** in the admin status (see Decision 4).
 - **No change to the Setlist page, Setlist link, Setlist status, preview stream or create shapes.** `artistsResponseSchema` changes only through the candidate's `source`; its 10-candidate cap stays.
 - **No inner-whitespace collapsing in the contract.** The suggestions query is only trimmed; collapsing "arctic   monkeys" is the core's job (Slice 21).
-- **No new glossary term** (see Open questions).
+- **No glossary change in this Slice:** "Artist suggestion" becomes a glossary term through Slice 21 (see Open questions).
 
 ## User stories
 
@@ -358,7 +358,7 @@ For the orchestrator:
 - **Host Account** — as defined in GLOSSARY.md.
 - **Setlist** — as defined in GLOSSARY.md.
 
-"Artist candidate", "Artist suggestion" and "source" are PRD-local words defined above, not glossary terms.
+"Artist suggestion" is a glossary term (added by Slice 21); "Artist candidate" and "source" are PRD-local words defined above.
 
 ## Decisions
 
@@ -372,4 +372,4 @@ For the orchestrator:
 
 ## Open questions
 
-- **Glossary:** should "Artist suggestion" (an Artist matching the name typed so far) become a GLOSSARY term? Recommendation: no. Like "Artist candidate", it is a web contract and UI word, not a domain concept, so it stays PRD-local here.
+- **Glossary:** resolved — "Artist suggestion" goes into GLOSSARY.md, added by Slice 21, which merges first (Slices 21, 23 and 24 all use the word).
