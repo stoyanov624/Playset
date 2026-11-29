@@ -16,6 +16,7 @@ import {
   expectNoLeaks,
   makeHarness,
   networkFailure,
+  SETLISTFM_KEY,
   setlistFmRateLimited,
   type Harness,
 } from "./fixtures/harness";
@@ -185,6 +186,15 @@ describe("an invalid query (AC-8)", () => {
     const valid = await h.get(suggestPath("Genesis"));
     expect(valid.status).toBe(200);
     expect(valid.body).toStrictEqual(genesisAnswer());
+    expect(setlistFmSearches(h)).toEqual(["Genesis"]);
+  });
+
+  it("AC-8: after 'name=Radiohead&name=Muse' is rejected, Radiohead and Muse each still make their own core call (nothing cached)", async () => {
+    const h = makeHarness();
+    expectE28(await h.get("/api/artist-suggestions?name=Radiohead&name=Muse"));
+    expect((await h.get(suggestPath("Radiohead"))).body).toStrictEqual({ artists: [] });
+    expect((await h.get(suggestPath("Muse"))).body).toStrictEqual({ artists: [] });
+    expect(setlistFmSearches(h)).toEqual(["Radiohead", "Muse"]);
   });
 
   it("AC-8: a name of exactly 200 characters is suggested for", async () => {
@@ -215,7 +225,13 @@ describe("setlist.fm errors (AC-9)", () => {
     const res = await h.get(suggestPath("Genesis"));
     expectCatalogueError(res, "E-14");
     expect(h.log.of("warn")).toHaveLength(1);
-    expect(h.log.of("warn")[0]!.message).not.toBe(MB_UNAVAILABLE_LINE);
+    const warning = h.log.textOf(h.log.of("warn")[0]!);
+    expect(warning).not.toContain(MB_UNAVAILABLE_LINE);
+    // The core's rate-limit error with its cause (PRD 0016 AC-8), no secret and no Visitor address.
+    expect(warning).toContain("setlist.fm is rate limiting requests");
+    expect(warning).toContain("HTTP 429");
+    expect(warning).not.toContain(SETLISTFM_KEY);
+    expect(warning).not.toContain(A);
     expect(h.log.of("error")).toEqual([]);
     expect(h.musicBrainzRequests()).toEqual([]);
     expectNothingLeaks(res);
@@ -288,13 +304,6 @@ describe("other methods (AC-11)", () => {
     expectCatalogueError(res, "E-10");
     expect(h.http.requests).toEqual([]);
   });
-
-  it("AC-11: GET /api/artist-suggestions is answered (no longer an unknown /api path)", async () => {
-    const h = makeHarness();
-    const res = await h.get(suggestPath("Genesis"));
-    expect(res.status).toBe(200);
-    expect(res.text).not.toContain("NOT_FOUND");
-  });
 });
 
 // ---------------------------------------------------------------- AC-19
@@ -336,8 +345,8 @@ describe("privacy and safety (AC-19)", () => {
     expect(JSON.stringify(tables())).toBe(before);
   });
 
-  it("AC-19: every suggestions answer (200, E-28, E-14, E-16, E-25) carries the security headers and no-store, and leaks nothing", async () => {
-    const h = makeHarness({ musicBrainz: true });
+  it("AC-19: every suggestions answer (200, E-28, E-14, E-16, E-29, E-25) carries the security headers and no-store, and leaks nothing", async () => {
+    const h = makeHarness({ musicBrainz: true, env: { PLAYSET_SUGGEST_LIMIT: "5" } });
     h.artistSearches.Genesis = genesisSearchPayload();
     h.artistSearches.Pearl = setlistFmRateLimited;
     h.artistSearches.Muse = answer(503, { code: 503, status: "Service Unavailable", message: "upstream down" });
@@ -349,8 +358,12 @@ describe("privacy and safety (AC-19)", () => {
       await h.get("/api/artist-suggestions?name=A"),
       await h.get(suggestPath("Pearl")),
       await h.get(suggestPath("Muse")),
+      await h.get(suggestPath("Genesis")),
     ];
-    expect(answers.map((r) => r.status)).toEqual([200, 200, 200, 400, 429, 502]);
+    expect(answers.map((r) => r.status)).toEqual([200, 200, 200, 400, 429, 502, 429]);
+    expect((answers.at(-1)!.body as { error: { message: string } }).error.message).toBe(
+      "Too many suggestions from here in the last hour.",
+    );
     for (const res of answers) {
       expect(res.headers["cache-control"]).toBe("no-store");
       expect(String(res.headers["content-security-policy"])).toContain("default-src 'self'");

@@ -95,6 +95,12 @@ describe("readWebConfig — the MusicBrainz contact (AC-2)", () => {
     expect(readWebConfig({ ...REQUIRED_ENV, PLAYSET_MUSICBRAINZ_CONTACT: contact }).musicBrainzContact).toBe(contact);
   });
 
+  it("AC-2: a contact of 201 characters is rejected (one over the boundary)", () => {
+    const contact = `https://example.org/${"a".repeat(181)}`;
+    expect(contact).toHaveLength(201);
+    expect(configError({ ...REQUIRED_ENV, PLAYSET_MUSICBRAINZ_CONTACT: contact }).message).toBe(`Playset can't start: ${CONTACT_SENTENCE}`);
+  });
+
   it.each([
     ["empty", ""],
     ["whitespace-only", "   "],
@@ -121,6 +127,10 @@ describe("readWebConfig — the MusicBrainz contact (AC-2)", () => {
     "ftp://example.org",
     "mailto:ops@example.org",
     `https://example.org/${"a".repeat(190)}`,
+    `https://example.org/${"a".repeat(181)}`,
+    "https://example.org/a b",
+    "ops@exa mple.org",
+    "https:///path",
   ])("AC-2: PLAYSET_MUSICBRAINZ_CONTACT=%j → the contact sentence, without the value", (value) => {
     const err = configError({ ...REQUIRED_ENV, PLAYSET_MUSICBRAINZ_CONTACT: value });
     expect(err.message).toBe(`Playset can't start: ${CONTACT_SENTENCE}`);

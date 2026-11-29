@@ -117,5 +117,8 @@ export const setlistFmSearches = (h: Harness) =>
     .filter((r) => r.url.pathname === "/rest/1.0/search/artists")
     .map((r) => r.url.searchParams.get("artistName"));
 
-/** Strings no suggestions answer (body or header) may hold, on top of the harness's NEVER_SENT. */
-export const SUGGESTIONS_NEVER_SENT = ["example.org/playset", "score", "MusicBrainz web server", "fallback", "autoPick"];
+/**
+ * Strings no suggestions answer (body or header) may hold, on top of the harness's NEVER_SENT. The step's
+ * `score` and `fallback` are checked as JSON keys, so a hint that merely uses the word still passes.
+ */
+export const SUGGESTIONS_NEVER_SENT = ["example.org/playset", '"score":', "MusicBrainz web server", '"fallback":', '"autoPick":'];

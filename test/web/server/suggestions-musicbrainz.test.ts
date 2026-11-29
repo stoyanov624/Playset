@@ -31,9 +31,11 @@ const REQUIRED_PRESENT = [
   { name: "Cookie secret", present: true },
 ];
 
+// The ops@example.org, empty and whitespace-only contacts are asserted in artist-candidate-source.test.ts
+// (PRD 0017's admin config, which this PRD's AC-5 supersedes); these cover what that file doesn't.
 describe("admin status — MusicBrainz contact (AC-5)", () => {
-  it("AC-5: PLAYSET_MUSICBRAINZ_CONTACT=ops@example.org → the 5 labels in order, MusicBrainz contact present last; no contact or env name in the body (C3)", async () => {
-    const a = makeAdminHarness({ env: { PLAYSET_MUSICBRAINZ_CONTACT: "ops@example.org" } });
+  it("AC-5: an https contact → the 5 labels in contract order, MusicBrainz contact present last; neither the contact nor the env name in the body (C3)", async () => {
+    const a = makeAdminHarness({ env: { PLAYSET_MUSICBRAINZ_CONTACT: MB_CONTACT } });
     const res = await a.status(await a.loginAsHost());
     expect(res.status).toBe(200);
     expectContract(adminStatusResponseSchema, res.body);
@@ -41,34 +43,17 @@ describe("admin status — MusicBrainz contact (AC-5)", () => {
       ...REQUIRED_PRESENT,
       { name: "MusicBrainz contact", present: true },
     ]);
-    expect(res.text).not.toContain("ops@example.org");
-    expect(res.text).not.toContain("PLAYSET_MUSICBRAINZ_CONTACT");
-  });
-
-  it("AC-5: an https contact is reported present and never sent", async () => {
-    const a = makeAdminHarness({ env: { PLAYSET_MUSICBRAINZ_CONTACT: MB_CONTACT } });
-    const res = await a.status(await a.loginAsHost());
-    expect((res.body as { config: Array<{ name: string; present: boolean }> }).config.at(-1)).toStrictEqual({
-      name: "MusicBrainz contact",
-      present: true,
-    });
     expect(res.text).not.toContain("example.org/playset");
+    expect(res.text).not.toContain("PLAYSET_MUSICBRAINZ_CONTACT");
   });
 
-  it.each([
-    ["not set", undefined],
-    ["empty", ""],
-    ["whitespace-only", "   "],
-  ])("AC-5: contact %s → MusicBrainz contact present: false", async (_why, value) => {
-    const a = makeAdminHarness(value === undefined ? {} : { env: { PLAYSET_MUSICBRAINZ_CONTACT: value } });
-    const res = await a.status(await a.loginAsHost());
-    expect(res.status).toBe(200);
-    expectContract(adminStatusResponseSchema, res.body);
-    expect((res.body as { config: unknown }).config).toStrictEqual([
-      ...REQUIRED_PRESENT,
-      { name: "MusicBrainz contact", present: false },
-    ]);
-    expect(res.text).not.toContain("PLAYSET_MUSICBRAINZ_CONTACT");
+  it("AC-5: a config with the MusicBrainz contact reports present: true; one without it reports present: false (C3)", async () => {
+    const on = makeAdminHarness({ musicBrainz: true });
+    const off = makeAdminHarness();
+    const configOf = async (a: ReturnType<typeof makeAdminHarness>) =>
+      ((await a.status(await a.loginAsHost())).body as { config: Array<{ name: string; present: boolean }> }).config.at(-1);
+    expect(await configOf(on)).toStrictEqual({ name: "MusicBrainz contact", present: true });
+    expect(await configOf(off)).toStrictEqual({ name: "MusicBrainz contact", present: false });
   });
 });
 

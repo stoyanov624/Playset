@@ -7,9 +7,14 @@ import { A, B, TODAY, expectNoLeaks, makeHarness } from "./fixtures/harness";
 import {
   H_ID,
   H_URL,
+  H_V1,
+  H_V2,
   MADRID_ID,
+  MADRID_VERSION,
   PEARL_JAM_MBID,
+  SHARE_URL,
   arcticMonkeysSearchPayload,
+  fixtureHv2,
   genesisAnswer,
   genesisSearchPayload,
   pearlJamPagePayload,
@@ -50,7 +55,7 @@ describe("the suggestions limit (AC-17)", () => {
     expect((status.body as { rateLimitHitsToday: number }).rateLimitHitsToday).toBe(1);
   });
 
-  it("AC-17: an over-limit request counts nothing: refused at 14:30 and 14:45, admitted at 15:00:00.001 when the 14:00 one left", async () => {
+  it("AC-17: an over-limit request counts nothing: refused at 14:30, 14:45 and 14:59:59.5 (Retry-After 1800, 900, 1), admitted at 15:00:00.001 when the 14:00 one left", async () => {
     const h = makeHarness({ env: { PLAYSET_SUGGEST_LIMIT: "1" } });
     h.clock.set(at("14:00:00"));
     expect((await h.get(suggestPath("Genesis"))).status).toBe(200);
@@ -84,10 +89,19 @@ describe("the suggestions limit (AC-17)", () => {
 
   it("AC-17: the default limit is 300 per address", async () => {
     const h = makeHarness();
-    for (let i = 0; i < 300; i++) expect((await h.get(suggestPath("Genesis"))).status).toBe(200);
+    h.artistSearches.Genesis = genesisSearchPayload();
+    expect((await h.get(suggestPath("Genesis"))).status).toBe(200);
+    // The other 299 are cache hits, so they may arrive together.
+    for (let batch = 0; batch < 299; batch += 50) {
+      const answers = await Promise.all(
+        Array.from({ length: Math.min(50, 299 - batch) }, () => h.get(suggestPath("Genesis"))),
+      );
+      expect(answers.map((r) => r.status)).toEqual(answers.map(() => 200));
+    }
+    expect(setlistFmSearches(h)).toEqual(["Genesis"]);
     expectE29(await h.get(suggestPath("Genesis")), 3600);
     expect((await h.get(suggestPath("Genesis"), B)).status).toBe(200);
-  }, 60_000);
+  }, 30_000);
 });
 
 // ---------------------------------------------------------------- AC-18
@@ -119,6 +133,36 @@ describe("separate from the other limits (AC-18)", () => {
     const res = await h.get(suggestPath("Genesis"));
     expect(res.status).toBe(200);
     expect(res.body).toStrictEqual(genesisAnswer());
+  });
+
+  it("AC-18: A at its suggestions limit still creates, then updates, the Setlist Playlist", async () => {
+    const h = makeHarness({ env: { PLAYSET_SUGGEST_LIMIT: "1" } });
+    h.artistSearches.Genesis = genesisSearchPayload();
+    await h.get(suggestPath("Genesis"));
+    expectE29(await h.get(suggestPath("Genesis")), 3600);
+
+    const created = await h.post(`/api/setlists/${H_ID}/playlist`, { versionId: H_V1 });
+    expect(created.status).toBe(200);
+    expect(created.body).toStrictEqual({ url: SHARE_URL, status: "created" });
+
+    h.setlists[H_ID] = fixtureHv2();
+    const updated = await h.post(`/api/setlists/${H_ID}/playlist`, { versionId: H_V2 });
+    expect(updated.status).toBe(200);
+    expect(updated.body).toStrictEqual({ url: SHARE_URL, status: "updated" });
+    expectE29(await h.get(suggestPath("Genesis")), 3600);
+  });
+
+  it("AC-18: A at its create/update limit (PLAYSET_CREATE_LIMIT=1) still gets suggestions", async () => {
+    const h = makeHarness({ env: { PLAYSET_CREATE_LIMIT: "1", PLAYSET_SUGGEST_LIMIT: "2" } });
+    h.artistSearches.Genesis = genesisSearchPayload();
+    expect((await h.post(`/api/setlists/${H_ID}/playlist`, { versionId: H_V1 })).status).toBe(200);
+    expectCatalogueError(await h.post(`/api/setlists/${MADRID_ID}/playlist`, { versionId: MADRID_VERSION }), "E-12", 3600);
+
+    const res = await h.get(suggestPath("Genesis"));
+    expect(res.status).toBe(200);
+    expect(res.body).toStrictEqual(genesisAnswer());
+    expect((await h.get(suggestPath("Genesis"))).status).toBe(200);
+    expectE29(await h.get(suggestPath("Genesis")), 3600);
   });
 
   it("AC-18: Searches count nothing against the suggestions limit (limit 1, 5 Searches, then a suggestion → 200)", async () => {
