@@ -116,6 +116,15 @@ function fuzzyQuery(name: string): string {
     .join(" ");
 }
 
+// A typed name can hold a broken character (a lone surrogate); it is sent as U+FFFD, as URLSearchParams
+// would, instead of crashing the query building.
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/** Percent-encoded so that a space is %20 and a `+` is %2B, never a raw `+` MusicBrainz would read as a space. */
+function encodeQueryPart(part: string): string {
+  return encodeURIComponent(part.replace(LONE_SURROGATE, "�"));
+}
+
 /** The hits worth suggesting; an odd hit is skipped, but an answer without a readable hit list is a failure. */
 function readHits(body: unknown): MusicBrainzArtist[] {
   if (typeof body !== "object" || body === null) {
@@ -151,13 +160,4 @@ async function untilAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<T
   } finally {
     signal.removeEventListener("abort", onAbort);
   }
-}
-
-// A typed name can hold a broken character (a lone surrogate); it is sent as U+FFFD, as URLSearchParams
-// would, instead of crashing the query building.
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
-
-/** Percent-encoded so that a space is %20 and a `+` is %2B, never a raw `+` MusicBrainz would read as a space. */
-function encodeQueryPart(part: string): string {
-  return encodeURIComponent(part.replace(LONE_SURROGATE, "�"));
 }

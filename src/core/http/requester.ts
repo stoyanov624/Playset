@@ -115,6 +115,8 @@ export function createRequester(policy: RequestPolicy, deps: RequesterDeps = {})
       }
       if (policy.busyStatuses?.includes(response.status)) {
         heldBackUntil = now() + retryAfterMs(response.headers.get("Retry-After"));
+        // The busy answer's body is never read; dropping it frees the connection at once.
+        void response.body?.cancel().catch(() => {});
         throw new HttpError(redact(`${policy.name} is busy (HTTP ${response.status}).`), {
           kind: "rate-limited",
           status: response.status,

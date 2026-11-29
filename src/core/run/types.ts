@@ -1,11 +1,11 @@
 import type { Match, MatchOutcome, Miss } from "../matching/index.js";
+import type { MusicBrainzArtist, SearchMusicBrainzArtistsOptions } from "../musicbrainz/index.js";
 import type { IncompleteStatus, Performance, SetlistFmSetlist, Show } from "../performances/index.js";
 import type {
   CreatedSetlistPlaylist,
   PlaylistToUpdate,
   SetlistPlaylistUpdate,
 } from "../setlist-playlist/index.js";
-import type { MusicBrainzArtist, SearchMusicBrainzArtistsOptions } from "../musicbrainz/index.js";
 import type { SetlistPlaylistRecords } from "./records.js";
 import type { ArtistCandidates, SetlistPage } from "../setlistfm/index.js";
 

@@ -2,8 +2,8 @@
 // and creating and updating a Setlist Playlist, wired from injected fetch / sleep / clock / settings for any
 // front-end.
 import { defaultSleep, type FetchLike, type Sleep } from "../http/index.js";
-import { createMusicBrainzClient, type MusicBrainzConfig } from "../musicbrainz/index.js";
 import { createSpotifyTrackSearch, matchPerformance } from "../matching/index.js";
+import { createMusicBrainzClient, type MusicBrainzConfig } from "../musicbrainz/index.js";
 import type { SettingsStore } from "../settings/index.js";
 import { createSetlistPlaylist, updateSetlistPlaylist } from "../setlist-playlist/index.js";
 import { createSetlistFmClient } from "../setlistfm/index.js";
