@@ -1,6 +1,6 @@
 # PRD 0021 — Suggest Artists, with MusicBrainz as a typo fallback
 
-Status: Approved
+Status: Implemented
 Slice: 21
 Depends on: 0020
 Module: src/core/musicbrainz (new), src/core/run (the find-Artists and suggest-Artists steps, `createRunServices`), src/core/http (one policy option); tests in `test/musicbrainz/`, `test/run/`, `test/http/`
