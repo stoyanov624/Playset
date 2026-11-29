@@ -113,6 +113,19 @@ describe("createRequester — a busy status (T1)", () => {
     expect(calls[2]!.at - calls[1]!.at).toBeLessThan(4000);
   });
 
+  it("AC-9: a busy answer's Retry-After over 60 s holds back the next request for 60 s", async () => {
+    // Retry-After: 3600 (one hour); the busy answer arrives 200 ms after its request started
+    const { request, calls } = setup({ busyStatuses: [503], minIntervalMs: 1100 }, [busy("3600", 200), ok({ artists: [] })]);
+
+    await captureError(() => request(MB_URL));
+    const res = await request(MB_URL);
+
+    expect(res.status).toBe(200);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.at).toBeGreaterThanOrEqual(T0 + 200 + 60_000);
+    expect(calls[1]!.at).toBeLessThan(T0 + 200 + 61_000);
+  });
+
   it("AC-9: with a busy status, 429 handling is unchanged (Retry-After: 2 is waited for, then resent)", async () => {
     const { request, calls, clock } = setup({ busyStatuses: [503], maxAttempts: 4 }, [tooManyRequests("2"), ok({ artists: [] })]);
 

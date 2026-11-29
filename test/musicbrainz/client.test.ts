@@ -144,6 +144,20 @@ describe("the fuzzy MusicBrainz query (Q1)", () => {
     await client(fakes).searchArtists("RadioHed");
     expect(decodedQuery(fakes.requests[0]!)).toBe("RadioHed~");
   });
+
+  const operators: Array<[string, string]> = [
+    ["Hall AND Oates", "Hall~ and Oates~"],
+    ["x NOT y", "x not y"],
+    ["a OR b", "a or b"],
+  ];
+  for (const [typed, query] of operators) {
+    it(`AC-2: a token AND, OR or NOT is sent lower case (${JSON.stringify(typed)} → ${JSON.stringify(query)})`, async () => {
+      const fakes = makeFakes({ musicbrainz: [ok(mbBody([]))] });
+      await client(fakes).searchArtists(typed);
+      expect(fakes.requests).toHaveLength(1);
+      expect(decodedQuery(fakes.requests[0]!)).toBe(query);
+    });
+  }
 });
 
 // ---------------------------------------------------------------- AC-3
@@ -421,6 +435,21 @@ describe("timeout and cancellation (T2)", () => {
     expect(await outcome).toBeInstanceOf(Error);
     await vi.advanceTimersByTimeAsync(20000);
     expect(fakes.requests).toHaveLength(1);
+  });
+
+  it("AC-7: a timed-out search does not delay the next search beyond the throttle", async () => {
+    vi.useFakeTimers({ now: T0, toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const fakes = makeFakes({ clock: "timers", musicbrainz: [hangUntilAborted, radiohed()] });
+    const mb = client(fakes);
+    const timedOut = captureError(mb.searchArtists("radiohed"));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await timedOut).toBeInstanceOf(Error);
+    // 3 s after the first request started, the 1100 ms throttle has long passed: the next search starts at once
+    const next = mb.searchArtists("radiohead");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fakes.requests).toHaveLength(2);
+    expect(fakes.requests[1]!.at - fakes.requests[0]!.at).toBe(3000);
+    expect(await next).toStrictEqual(RADIOHED_ARTISTS);
   });
 
   it("AC-7: a signal already aborted at the call → fails, no request at all", async () => {
