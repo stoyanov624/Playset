@@ -119,7 +119,7 @@ describe("document titles and back links", () => {
 
   it("AC-2: the Setlist list of an Artist whose name is unknown is titled Setlists – Playset", async () => {
     openApp(fakeApi({ getArtistSetlists: async () => emptyPage(false) }), `/artists/${PEARL_JAM_MBID}`);
-    await screen.findByRole("heading", { level: 2, name: "No Setlists with songs yet" });
+    await screen.findByRole("heading", { level: 2, name: "No Setlists on setlist.fm" });
     await waitForTitle("Setlists – Playset");
   });
 

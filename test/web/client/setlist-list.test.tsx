@@ -13,6 +13,7 @@ import {
   arcticMonkeysPage1,
   arcticMonkeysPage2,
   emptyPage,
+  namedEmptyPage,
   pearlJamCandidates,
 } from "./fixtures/values";
 
@@ -74,8 +75,10 @@ describe("Setlist list", () => {
   });
 
   it("AC-15: without a name in the answer or a picked candidate the heading reads Setlists", async () => {
-    openList([emptyPage(false)], `/artists/${PEARL_JAM_MBID}`);
-    await screen.findByRole("heading", { level: 2, name: "No Setlists with songs yet" });
+    const page = arcticMonkeysPage1();
+    page.artist = { mbid: ARCTIC_MONKEYS_MBID };
+    openList([page]);
+    await screen.findByRole("link", { name: PAGE1_ROW_NAMES[0] });
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Setlists");
   });
 
@@ -204,7 +207,7 @@ describe("Setlist list", () => {
   });
 
   it("AC-19: an empty first page with no more pages says there are no Setlists with songs yet", async () => {
-    const api = fakeApi({ searchArtists: async () => pearlJamCandidates(), getArtistSetlists: async () => emptyPage(false) });
+    const api = fakeApi({ searchArtists: async () => pearlJamCandidates(), getArtistSetlists: async () => namedEmptyPage() });
     const { user } = openApp(api, "/?artist=pearl%20jam");
     await user.click(await screen.findByRole("link", { name: "Pearl Jam" }));
     await screen.findByRole("heading", { level: 2, name: "No Setlists with songs yet" });
@@ -278,7 +281,7 @@ describe("Setlist list", () => {
   });
 
   it("AC-52: the empty Setlist list has no axe violations", async () => {
-    const { container } = openList([emptyPage(false)], `/artists/${PEARL_JAM_MBID}`);
+    const { container } = openList([namedEmptyPage()], `/artists/${PEARL_JAM_MBID}`);
     await screen.findByRole("heading", { level: 2, name: "No Setlists with songs yet" });
     expect(await axe(container)).toHaveNoViolations();
   });

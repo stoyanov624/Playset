@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { BrowserRouter, MemoryRouter, Route, Routes } from "react-router";
 import type { PlaysetApi } from "./api/index.js";
@@ -22,6 +22,9 @@ export interface AppProps {
  * Visitor decides when to try again, since an automatic retry could hit a rate limit.
  */
 function createQueryClient(): QueryClient {
+  // An answer reaches the screen as soon as it arrives rather than a timer tick later, so a failed
+  // Artist suggestion closes its "Looking…" line at once.
+  notifyManager.setScheduler(queueMicrotask);
   return new QueryClient({
     defaultOptions: {
       queries: { retry: false, staleTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false },

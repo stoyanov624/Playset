@@ -5,6 +5,7 @@ import {
   ROUTES,
   adminStatusResponseSchema,
   artistSetlistsResponseSchema,
+  artistSuggestionsResponseSchema,
   artistsResponseSchema,
   createPlaylistResponseSchema,
   errorBodySchema,
@@ -93,6 +94,8 @@ export function createHttpApi(deps: HttpApiDeps): PlaysetApi {
   return {
     searchArtists: (name, signal) =>
       call(`${ROUTES.artists}?name=${encodeURIComponent(name)}`, artistsResponseSchema, signal),
+    suggestArtists: (name, signal) =>
+      call(`${ROUTES.artistSuggestions}?name=${encodeURIComponent(name)}`, artistSuggestionsResponseSchema, signal),
     getArtistSetlists: (mbid, page, signal) =>
       call(`${withParam(ROUTES.artistSetlists, "mbid", mbid)}?page=${page}`, artistSetlistsResponseSchema, signal),
     readSetlistLink: (url, signal) =>

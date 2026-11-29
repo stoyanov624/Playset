@@ -14,6 +14,7 @@ import type {
 import { controlledPreview, deferred, fakeApi } from "./fixtures/fake-api";
 import { findAlert, findByLine, normalise, openApp } from "./fixtures/dom";
 import { openFinishedPreview, openSetlistScreen } from "./fixtures/flows";
+import { SUGGESTION_STATES } from "./fixtures/suggestion-states";
 import {
   ARCTIC_MONKEYS_MBID,
   MADRID_URL,
@@ -23,10 +24,10 @@ import {
   arcticMonkeysCandidates,
   arcticMonkeysPage1,
   createdAnswer,
-  emptyPage,
   madridOutdatedStatus,
   madridResult,
   madridStatus,
+  namedEmptyPage,
   nirvanaResult,
   noCandidates,
   seattleCurrentStatus,
@@ -197,7 +198,7 @@ const STATES: Array<[string, () => Promise<ScreenState | void>]> = [
     await findByLine("That's every Setlist on setlist.fm.");
   }],
   ["the empty Setlist list", async () => {
-    openApp(fakeApi({ getArtistSetlists: async () => emptyPage(false) }), `/artists/${PEARL_JAM_MBID}`);
+    openApp(fakeApi({ getArtistSetlists: async () => namedEmptyPage() }), `/artists/${PEARL_JAM_MBID}`);
     await screen.findByRole("heading", { level: 2, name: "No Setlists with songs yet" });
   }],
   ["the Setlist list's page 1 error alert", async () => {
@@ -299,6 +300,7 @@ const STATES: Array<[string, () => Promise<ScreenState | void>]> = [
     openApp(fakeApi(), "/admin/settings");
     await screen.findByRole("heading", { level: 1, name: "Page not found" });
   }],
+  ...SUGGESTION_STATES,
 ];
 
 // Arrows, check marks, crosses, bullets, shapes and stars standing in for an icon, and any emoji.

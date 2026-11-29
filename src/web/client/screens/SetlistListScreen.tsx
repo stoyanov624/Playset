@@ -11,10 +11,11 @@ import { ScreenError } from "../components/ScreenError.js";
 import { SearchLink } from "../components/SearchLink.js";
 import { useAnnounce } from "../context/announcer.js";
 import { useApi } from "../context/api.js";
+import { useHasNavigated } from "../context/navigation.js";
 import { counted } from "../format.js";
 import { useDocumentTitle } from "../hooks/useDocumentTitle.js";
 import { useShownError } from "../hooks/useShownError.js";
-import { readArtistName, type SetlistState } from "../navigation-state.js";
+import { readArtistName, readFoundOnMusicBrainz, type SetlistState } from "../navigation-state.js";
 import { SetlistSummaryRow } from "./SetlistSummaryRow.js";
 import styles from "./SetlistListScreen.module.css";
 
@@ -38,7 +39,10 @@ function uniqueSetlists(pages: { setlists: SetlistSummary[] }[]): { setlists: Se
 export function SetlistListScreen({ mbid }: { mbid: string }) {
   const api = useApi();
   const announce = useAnnounce();
-  const pickedName = readArtistName(useLocation().state);
+  const navigated = useHasNavigated();
+  const { state } = useLocation();
+  const pickedName = readArtistName(state);
+  const foundOnMusicBrainz = readFoundOnMusicBrainz(state);
 
   const list = useInfiniteQuery({
     queryKey: ["setlists", mbid],
@@ -53,6 +57,15 @@ export function SetlistListScreen({ mbid }: { mbid: string }) {
   const name = pages.find((page) => page.artist.name !== undefined)?.artist.name ?? pickedName;
   useDocumentTitle(name === undefined ? "Setlists – Playset" : `${name} – Setlists – Playset`);
   const { setlists, addedByLastPage } = useMemo(() => uniqueSetlists(pages), [pages]);
+  // setlist.fm answers an Artist it doesn't know (or one with no Setlists at all) with one empty,
+  // nameless page; an Artist it knows always comes back with its name.
+  const [firstPage] = pages;
+  const unknownArtist =
+    pages.length === 1 &&
+    firstPage !== undefined &&
+    firstPage.setlists.length === 0 &&
+    firstPage.artist.name === undefined &&
+    !firstPage.hasMore;
 
   // Only pages loaded while the Visitor is here are announced, not those kept from an earlier visit.
   const pageCount = pages.length;
@@ -119,6 +132,18 @@ export function SetlistListScreen({ mbid }: { mbid: string }) {
       );
     }
     if (list.data === undefined) return <LoadingLine text="Loading Setlists…" />;
+    if (unknownArtist) {
+      return (
+        <section>
+          <h2 className={styles.emptyHeading}>No Setlists on setlist.fm</h2>
+          <p className={styles.text}>setlist.fm has no Setlists for this Artist yet.</p>
+          {foundOnMusicBrainz ? (
+            <p className={styles.text}>This Artist was found on MusicBrainz, so setlist.fm may not know it.</p>
+          ) : null}
+          <SearchLink>Search for another Artist</SearchLink>
+        </section>
+      );
+    }
     return (
       <>
         {listIsEmpty && !hasNextPage ? (
@@ -153,10 +178,11 @@ export function SetlistListScreen({ mbid }: { mbid: string }) {
   return (
     <div className={styles.flow}>
       <BackLink to="/" label="New search" />
-      <Heading level={1} className={styles.heading} focusWhen={list.data !== undefined}>
-        {name ?? "Setlists"}
+      {/* A picked Artist's list is a new step even while page 1 loads, so focus moves at once. */}
+      <Heading level={1} className={styles.heading} focusWhen={navigated || list.data !== undefined}>
+        {name ?? (unknownArtist ? "Artist" : "Setlists")}
       </Heading>
-      <p className={styles.subtitle}>Setlists on setlist.fm, newest first</p>
+      {unknownArtist ? null : <p className={styles.subtitle}>Setlists on setlist.fm, newest first</p>}
       {listPart()}
     </div>
   );
