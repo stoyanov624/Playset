@@ -42,7 +42,9 @@ export async function findArtists(services: ArtistServices, name: string): Promi
     return { candidates };
   }
   const candidates = found.candidates.map((candidate) => suggestionOf(candidate, "setlistfm"));
-  return found.autoPick === undefined ? { candidates } : { candidates, autoPick: suggestionOf(found.autoPick, "setlistfm") };
+  return found.autoPick === undefined
+    ? { candidates }
+    : { candidates, autoPick: suggestionOf(found.autoPick, "setlistfm") };
 }
 
 /**

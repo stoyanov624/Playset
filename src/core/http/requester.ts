@@ -92,7 +92,8 @@ export function createRequester(policy: RequestPolicy, deps: RequesterDeps = {})
 
     let retryWaitMs = 0;
     for (let attempt = 1; ; attempt++) {
-      // No await between taking the turn and sending, so no other caller starts in between.
+      // Only microtasks lie between the last turn check and taking the turn. Timers wake waiters one at a time and
+      // microtasks run in between, so a later waiter always sees the turn an earlier one has taken.
       const wait = Math.max(0, retryWaitMs, untilTurn());
       if (wait > 0) await waitForTurn(wait);
       let response: Response;
