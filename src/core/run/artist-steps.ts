@@ -1,8 +1,10 @@
 // Finding the Artist: setlist.fm first, and MusicBrainz's fuzzy matches when setlist.fm has no Artist for
-// the typed name (a typo, most often). Both steps use the same fallback, so Search and the suggestions
-// shown while typing never disagree. MusicBrainz trouble is never an error: the fallback is simply missing.
+// the typed name (a typo, most often). Both steps look up an Artist the same way and ask MusicBrainz under
+// the same rules; they differ only in what they keep: Search keeps setlist.fm's list as it always did, the
+// suggestions shown while typing keep at most 8 Artists that can be opened. MusicBrainz trouble is never
+// an error: the fallback is simply missing.
 import type { MusicBrainzArtist } from "../musicbrainz/index.js";
-import { ArtistNotFoundError, type ArtistCandidate } from "../setlistfm/index.js";
+import { ArtistNotFoundError, type ArtistCandidate, type ArtistCandidates } from "../setlistfm/index.js";
 import { throwIfCancelled, unlessCancelled } from "./cancellation.js";
 import { RunCancelledError } from "./errors.js";
 import type {
@@ -24,23 +26,24 @@ type ArtistServices = Pick<SetlistBrowsingServices, "findArtistCandidates" | "se
 /** What became of asking MusicBrainz: its Artists, or why there are none. */
 type FallbackOutcome = { fallback: "used"; artists: MusicBrainzArtist[] } | { fallback: "off" | "unavailable" };
 
+/** setlist.fm's Artists, or, when it has none, its "not found" error and what MusicBrainz made of the name. */
+type ArtistLookup = { found: ArtistCandidates } | { notFound: ArtistNotFoundError; outcome: FallbackOutcome };
+
 /**
  * The Artists found for a typed name: setlist.fm's, with `autoPick` only when exactly one is an exact match;
  * otherwise MusicBrainz's close matches, which are never picked for the Visitor. "Artist not found" when
  * neither has one.
  */
 export async function findArtists(services: ArtistServices, name: string): Promise<FoundArtists> {
-  let found;
-  try {
-    found = await services.findArtistCandidates(name);
-  } catch (err) {
-    if (!(err instanceof ArtistNotFoundError)) throw err;
-    const outcome = await askMusicBrainz(services, typedName(name), undefined);
-    if (outcome.fallback !== "used") throw err;
-    const candidates = musicBrainzSuggestions(outcome.artists);
-    if (candidates.length === 0) throw err;
+  // setlist.fm is asked with the name exactly as Search always sent it.
+  const lookup = await lookUpArtists(services, name, typedName(name), undefined);
+  if ("notFound" in lookup) {
+    const { notFound, outcome } = lookup;
+    const candidates = outcome.fallback === "used" ? musicBrainzSuggestions(outcome.artists) : [];
+    if (candidates.length === 0) throw notFound;
     return { candidates };
   }
+  const { found } = lookup;
   const candidates = found.candidates.map((candidate) => suggestionOf(candidate, "setlistfm"));
   return found.autoPick === undefined
     ? { candidates }
@@ -60,18 +63,15 @@ export async function suggestArtists(
   const typed = typedName(name);
   if (typed === "") return { suggestions: [], fallback: "off" };
 
-  let found;
-  try {
-    found = await unlessCancelled(signal, () => services.findArtistCandidates(typed));
-  } catch (err) {
-    if (!(err instanceof ArtistNotFoundError)) throw err;
-    const outcome = await askMusicBrainz(services, typed, signal);
+  const lookup = await lookUpArtists(services, typed, typed, signal);
+  if ("notFound" in lookup) {
+    const { outcome } = lookup;
     return outcome.fallback === "used"
       ? { suggestions: musicBrainzSuggestions(outcome.artists), fallback: "used" }
       : { suggestions: [], fallback: outcome.fallback };
   }
   // An Artist without an mbid could not be opened, so it is never suggested.
-  const usable = found.candidates.filter((candidate) => candidate.mbid !== "");
+  const usable = lookup.found.candidates.filter((candidate) => candidate.mbid !== "");
   const suggestions = firstPerMbid(usable)
     .slice(0, MAX_SUGGESTIONS)
     .map((candidate) => suggestionOf(candidate, "setlistfm"));
@@ -81,6 +81,24 @@ export async function suggestArtists(
 /** The name as typed, with outer whitespace removed and inner runs of whitespace read as one space. */
 function typedName(name: string): string {
   return name.trim().replace(/\s+/g, " ");
+}
+
+/**
+ * setlist.fm's Artists for the name, or MusicBrainz's answer for the typed name when setlist.fm has none.
+ * Any other setlist.fm failure passes through, and MusicBrainz is not asked.
+ */
+async function lookUpArtists(
+  services: ArtistServices,
+  setlistFmName: string,
+  typed: string,
+  signal: AbortSignal | undefined,
+): Promise<ArtistLookup> {
+  try {
+    return { found: await unlessCancelled(signal, () => services.findArtistCandidates(setlistFmName)) };
+  } catch (err) {
+    if (!(err instanceof ArtistNotFoundError)) throw err;
+    return { notFound: err, outcome: await askMusicBrainz(services, typed, signal) };
+  }
 }
 
 /**

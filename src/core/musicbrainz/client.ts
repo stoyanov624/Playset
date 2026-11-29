@@ -85,22 +85,35 @@ export function createMusicBrainzClient(config: MusicBrainzConfig, deps: MusicBr
 
   return {
     async searchArtists(name, { signal } = {}) {
-      if (signal?.aborted) throw new MusicBrainzSearchError("The MusicBrainz search was cancelled.");
-      const controller = new AbortController();
-      const timer = setTimeout(
-        () => controller.abort(new MusicBrainzSearchError("MusicBrainz did not answer in time.")),
-        SEARCH_TIMEOUT_MS,
-      );
-      const onCancel = () => controller.abort(new MusicBrainzSearchError("The MusicBrainz search was cancelled."));
-      signal?.addEventListener("abort", onCancel, { once: true });
-      try {
-        return await untilAborted(controller.signal, search(name, controller.signal));
-      } finally {
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", onCancel);
-      }
+      return withDeadline(signal, SEARCH_TIMEOUT_MS, (deadline) => untilAborted(deadline, search(name, deadline)));
     },
   };
+}
+
+/**
+ * Runs the work with a signal that aborts when the caller's signal does or when `ms` have passed, each
+ * with its own MusicBrainzSearchError as the reason. A caller that has already aborted gets no work run.
+ */
+async function withDeadline<T>(
+  signal: AbortSignal | undefined,
+  ms: number,
+  work: (deadline: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const cancelled = () => new MusicBrainzSearchError("The MusicBrainz search was cancelled.");
+  if (signal?.aborted) throw cancelled();
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(new MusicBrainzSearchError("MusicBrainz did not answer in time.")),
+    ms,
+  );
+  const onCancel = () => controller.abort(cancelled());
+  signal?.addEventListener("abort", onCancel, { once: true });
+  try {
+    return await work(controller.signal);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onCancel);
+  }
 }
 
 /**

@@ -26,7 +26,7 @@ The core offers a stateless suggest-Artists step: for a typed (possibly partial)
 - **No change to the Setlist list.** An Artist MusicBrainz knows but setlist.fm doesn't gives an empty Setlist page, as today (PRD 0012 AC-6); showing that plainly is Slice 0024.
 - **No contact address in the repository.** The contact is injected config; examples use `https://example.org/playset`.
 - **No cancel signal for the find-Artists step.** Only the suggest-Artists step takes one.
-- **No new glossary term.**
+- **One new glossary term:** "Artist suggestion" (added to GLOSSARY.md by this Slice).
 
 ## User stories
 
@@ -327,7 +327,7 @@ For the orchestrator (this Slice does not edit shared files):
   - Architecture: add a `musicbrainz` module bullet ("Artist search on MusicBrainz as setlist.fm's typo fallback; one shared throttle ≥ 1.1 s, 503 holds back the next request, 3 s timeout; reached only through `createRunServices({ musicBrainz })`").
   - `run` bullet: add `suggestArtists` and the fallback in `findArtists`.
   - External API facts: add the research file's "Facts for CLAUDE.md".
-- **`GLOSSARY.md`**, **`docs/PLAN.md`** — no change.
+- **`GLOSSARY.md`** — adds "Artist suggestion". **`docs/PLAN.md`** — no change.
 
 ## Decisions
 

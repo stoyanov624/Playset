@@ -44,10 +44,12 @@ export function createRunServices(deps: RunServicesDeps): RunServices {
       updateSetlistPlaylist(playlist, show, matches, { ...options, fetch, sleep }),
   };
   const { musicBrainz } = deps;
-  // A blank contact would send MusicBrainz an anonymous-looking User-Agent, so it counts as no config.
-  if (musicBrainz === undefined || musicBrainz.contact.trim() === "" || musicBrainz.appVersion.trim() === "") {
-    return services;
-  }
+  if (!isConfigured(musicBrainz)) return services;
   const client = createMusicBrainzClient(musicBrainz, { fetch, sleep, now });
   return { ...services, searchMusicBrainzArtists: (name, options) => client.searchArtists(name, options) };
+}
+
+/** A blank contact would send MusicBrainz an anonymous-looking User-Agent, so it counts as no config. */
+function isConfigured(config: MusicBrainzConfig | undefined): config is MusicBrainzConfig {
+  return config !== undefined && config.contact.trim() !== "" && config.appVersion.trim() !== "";
 }
