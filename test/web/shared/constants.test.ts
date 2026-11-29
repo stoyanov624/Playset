@@ -29,7 +29,7 @@ describe("route paths", () => {
   });
 });
 
-describe("error codes, preview event names, limits and config labels", () => {
+describe("error codes, preview event names and limits", () => {
   it("AC-2: the error codes are still exactly the 8 codes, in order (no new code for Artist suggestions)", () => {
     expect([...ERROR_CODES]).toEqual([
       "INVALID_INPUT",
@@ -61,7 +61,9 @@ describe("error codes, preview event names, limits and config labels", () => {
       artistSuggestionDebounceMs: 300,
     });
   });
+});
 
+describe("config labels", () => {
   it("AC-4: the config items are the five human-readable labels, in order, ending with MusicBrainz contact, and no env name", () => {
     expect([...CONFIG_ITEMS]).toEqual([
       "setlist.fm API key",
@@ -79,6 +81,5 @@ describe("error codes, preview event names, limits and config labels", () => {
 describe("Artist suggestion sources", () => {
   it("AC-3: the sources are exactly setlistfm then musicbrainz", () => {
     expect([...ARTIST_SUGGESTION_SOURCES]).toEqual(["setlistfm", "musicbrainz"]);
-    expect(ARTIST_SUGGESTION_SOURCES).toHaveLength(2);
   });
 });

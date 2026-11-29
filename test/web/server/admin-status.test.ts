@@ -3,7 +3,7 @@
 // and logout drops the admin cookie but never the Host token.
 import request from "supertest";
 import { describe, expect, it } from "vitest";
-import { CONFIG_ITEMS, adminStatusResponseSchema, type AdminStatusResponse } from "../../../src/web/shared/index.js";
+import { adminStatusResponseSchema, type AdminStatusResponse } from "../../../src/web/shared/index.js";
 import { createMemoryUsageEvents } from "../../../src/web/server/index.js";
 import { expectCatalogueError } from "./fixtures/catalogue";
 import {
@@ -59,8 +59,15 @@ function days(today: string): string[] {
 const zeroDays = (today: string) => days(today).map((date) => ({ date, created: 0, updated: 0, opened: 0 }));
 
 // Every required setting is present; the optional MusicBrainz contact is not read yet, so it is
-// reported missing whatever the env holds.
-const CONFIG = CONFIG_ITEMS.map((name) => ({ name, present: name !== "MusicBrainz contact" }));
+// reported missing whatever the env holds. Spelt out so a label or order change in the contract
+// fails here instead of being followed.
+const CONFIG = [
+  { name: "setlist.fm API key", present: true },
+  { name: "Spotify client id", present: true },
+  { name: "Host Account id", present: true },
+  { name: "Cookie secret", present: true },
+  { name: "MusicBrainz contact", present: false },
+];
 
 async function x7Harness() {
   const hits = makeFakeHits();

@@ -45,7 +45,25 @@ function arctSuggestionsAnswer() {
   };
 }
 
-/** `count` distinct Artist suggestions, each with a source. */
+/**
+ * Where a rejected value fails: each issue's path ("source", "artists.0.disambiguation"), or
+ * "unknown key <k>" for a strict-object rejection. Pinning it shows the value is rejected for the
+ * rule under test, not for some other flaw in the example. Empty when the value parses.
+ */
+function whyRejected(schema: { safeParse(value: unknown): { success: boolean; error?: { issues: unknown[] } } }, value: unknown) {
+  const result = schema.safeParse(value);
+  const issues = (result.error?.issues ?? []) as Array<{ code: string; path: PropertyKey[]; keys?: string[] }>;
+  const reasons = issues.map((issue) =>
+    issue.code === "unrecognized_keys" ? `unknown key ${(issue.keys ?? []).join(",")}` : issue.path.join("."),
+  );
+  return [...new Set(reasons)];
+}
+
+/**
+ * `count` distinct Artist suggestions, each with a source. The mbid's last two hex digits are
+ * `count`'s index plus 10 in hex (0a, 0b, … 14), so every mbid stays a valid, distinct, 12-digit
+ * last group for any count up to 245; the "too many" cases then fail only on the count.
+ */
 function suggestions(count: number) {
   return Array.from({ length: count }, (_, i) => ({
     name: `Arctic Tribute ${i + 1}`,
@@ -76,8 +94,9 @@ describe("Artist suggestions query", () => {
     ["201 characters", { name: "A".repeat(201) }],
     ["201 characters after trimming", { name: "  " + "A".repeat(201) + "  " }],
     ["a name given twice (a list)", { name: ["Radiohead", "Muse"] }],
-  ])("AC-5: rejects a suggestions query with %s", (_why, query) => {
+  ])("AC-5: rejects a suggestions query with %s, on the name", (_why, query) => {
     expect(artistSuggestionsQuerySchema.safeParse(query).success).toBe(false);
+    expect(whyRejected(artistSuggestionsQuerySchema, query)).toEqual(["name"]);
   });
 });
 
@@ -97,34 +116,44 @@ describe("Artist candidate and Artist suggestion", () => {
     expect(Object.keys(parsed)).not.toContain("disambiguation");
   });
 
-  const rejected: Array<[string, unknown]> = [
-    ["no source", changed(radioheadCandidate(), (d) => { delete d.source; })],
-    ["a null source", changed(radioheadCandidate(), (d) => { d.source = null; })],
-    ["an empty source", changed(radioheadCandidate(), (d) => { d.source = ""; })],
-    ["a differently cased source (SetlistFm)", changed(radioheadCandidate(), (d) => { d.source = "SetlistFm"; })],
-    ["an unknown source (spotify)", changed(radioheadCandidate(), (d) => { d.source = "spotify"; })],
-    ["an unknown key (score)", changed(radioheadCandidate(), (d) => { d.score = 100; })],
-    ["an unknown key (autoPick)", changed(radioheadCandidate(), (d) => { d.autoPick = true; })],
-    ["an empty disambiguation", changed(radioheadCandidate(), (d) => { d.disambiguation = ""; })],
-    ["an empty name", changed(radioheadCandidate(), (d) => { d.name = ""; })],
-    ["an mbid that isn't an mbid", changed(radioheadCandidate(), (d) => { d.mbid = "a74b1b7f"; })],
+  // The source rows and unknown keys are AC-6's own examples; the empty disambiguation, empty
+  // name and non-mbid rows pin AC-6's "non-empty name, an mbid, disambiguation absent or non-empty".
+  const rejected: Array<[string, unknown, string[]]> = [
+    ["no source", changed(radioheadCandidate(), (d) => { delete d.source; }), ["source"]],
+    ["a null source", changed(radioheadCandidate(), (d) => { d.source = null; }), ["source"]],
+    ["an empty source", changed(radioheadCandidate(), (d) => { d.source = ""; }), ["source"]],
+    ["a differently cased source (SetlistFm)", changed(radioheadCandidate(), (d) => { d.source = "SetlistFm"; }), ["source"]],
+    ["an unknown source (spotify)", changed(radioheadCandidate(), (d) => { d.source = "spotify"; }), ["source"]],
+    ["an unknown key (score)", changed(radioheadCandidate(), (d) => { d.score = 100; }), ["unknown key score"]],
+    ["an unknown key (autoPick)", changed(radioheadCandidate(), (d) => { d.autoPick = true; }), ["unknown key autoPick"]],
+    ["an empty disambiguation", changed(radioheadCandidate(), (d) => { d.disambiguation = ""; }), ["disambiguation"]],
+    ["an empty name", changed(radioheadCandidate(), (d) => { d.name = ""; }), ["name"]],
+    ["an mbid that isn't an mbid", changed(radioheadCandidate(), (d) => { d.mbid = "a74b1b7f"; }), ["mbid"]],
   ];
 
-  it.each(rejected)("AC-6: both the candidate and the suggestion schema reject a value with %s", (_why, value) => {
+  it.each(rejected)("AC-6: both the candidate and the suggestion schema reject a value with %s, on that field", (_why, value, reasons) => {
     expect(artistCandidateSchema.safeParse(value).success).toBe(false);
     expect(artistSuggestionSchema.safeParse(value).success).toBe(false);
+    expect(whyRejected(artistCandidateSchema, value)).toEqual(reasons);
+    expect(whyRejected(artistSuggestionSchema, value)).toEqual(reasons);
   });
 
-  it("AC-6: both sources parse with both schemas, and the two schemas agree on every example", () => {
-    const values: unknown[] = [
+  it("AC-6: both schemas give the same parsed value for every accepted example, both sources included", () => {
+    const accepted: unknown[] = [
       radioheadCandidate(),
       changed(radioheadCandidate(), (d) => { d.source = "musicbrainz"; }),
-      ...rejected.map(([, value]) => value),
+      changed(radioheadCandidate(), (d) => { delete d.disambiguation; }),
+      { name: "Radiohead", mbid: RADIOHEAD_MBID.toUpperCase(), source: "musicbrainz" },
     ];
-    const candidateResults = values.map((value) => artistCandidateSchema.safeParse(value).success);
-    const suggestionResults = values.map((value) => artistSuggestionSchema.safeParse(value).success);
-    expect(suggestionResults).toEqual(candidateResults);
-    expect(candidateResults.slice(0, 2)).toEqual([true, true]);
+    expect(accepted.map((value) => artistSuggestionSchema.parse(value))).toEqual(
+      accepted.map((value) => artistCandidateSchema.parse(value)),
+    );
+    expect(accepted.map((value) => artistCandidateSchema.parse(value).source)).toEqual([
+      "setlistfm",
+      "musicbrainz",
+      "setlistfm",
+      "musicbrainz",
+    ]);
   });
 });
 
@@ -146,14 +175,16 @@ describe("Artist search answer with sources", () => {
   it("AC-7: 10 candidates with sources parse, 11 are rejected", () => {
     expect(artistsResponseSchema.safeParse({ artists: suggestions(10) }).success).toBe(true);
     expect(artistsResponseSchema.safeParse({ artists: suggestions(11) }).success).toBe(false);
+    expect(whyRejected(artistsResponseSchema, { artists: suggestions(11) })).toEqual(["artists"]);
   });
 
   it.each([
-    ["Genesis Owusu without source", changed(genesisSearchAnswer(), (d) => { delete d.artists[2].source; })],
-    ["an autoPick key at the top level", changed(genesisSearchAnswer(), (d) => { d.autoPick = { name: "Genesis" }; })],
-    ["a candidate with source spotify", changed(genesisSearchAnswer(), (d) => { d.artists[0].source = "spotify"; })],
-  ])("AC-7: rejects the Genesis answer with %s", (_why, answer) => {
+    ["Genesis Owusu without source", changed(genesisSearchAnswer(), (d) => { delete d.artists[2].source; }), ["artists.2.source"]],
+    ["an autoPick key at the top level", changed(genesisSearchAnswer(), (d) => { d.autoPick = { name: "Genesis" }; }), ["unknown key autoPick"]],
+    ["a candidate with source spotify", changed(genesisSearchAnswer(), (d) => { d.artists[0].source = "spotify"; }), ["artists.0.source"]],
+  ])("AC-7: rejects the Genesis answer with %s, on that field", (_why, answer, reasons) => {
     expect(artistsResponseSchema.safeParse(answer).success).toBe(false);
+    expect(whyRejected(artistsResponseSchema, answer)).toEqual(reasons);
   });
 });
 
@@ -180,18 +211,20 @@ describe("Artist suggestions answer", () => {
     const eight = { artists: suggestions(8) };
     expect(artistSuggestionsResponseSchema.parse(eight)).toEqual(eight);
     expect(artistSuggestionsResponseSchema.safeParse({ artists: suggestions(9) }).success).toBe(false);
+    expect(whyRejected(artistSuggestionsResponseSchema, { artists: suggestions(9) })).toEqual(["artists"]);
   });
 
   it.each([
-    ["a top-level unknown key (fallback)", changed(arctSuggestionsAnswer(), (d) => { d.fallback = "used"; })],
-    ["a suggestion's unknown key (score)", changed(arctSuggestionsAnswer(), (d) => { d.artists[0].score = 92; })],
-    ["a suggestion without source", changed(arctSuggestionsAnswer(), (d) => { delete d.artists[1].source; })],
-    ["a suggestion's empty disambiguation", changed(arctSuggestionsAnswer(), (d) => { d.artists[0].disambiguation = ""; })],
-    ["a suggestion's null disambiguation", changed(arctSuggestionsAnswer(), (d) => { d.artists[0].disambiguation = null; })],
-    ["a suggestion's mbid that isn't an mbid", changed(arctSuggestionsAnswer(), (d) => { d.artists[0].mbid = "a74b1b7f"; })],
-    ["no artists key", {}],
-  ])("AC-8: rejects the suggestions answer with %s", (_why, answer) => {
+    ["a top-level unknown key (fallback)", changed(arctSuggestionsAnswer(), (d) => { d.fallback = "used"; }), ["unknown key fallback"]],
+    ["a suggestion's unknown key (score)", changed(arctSuggestionsAnswer(), (d) => { d.artists[0].score = 92; }), ["unknown key score"]],
+    ["a suggestion without source", changed(arctSuggestionsAnswer(), (d) => { delete d.artists[1].source; }), ["artists.1.source"]],
+    ["a suggestion's empty disambiguation", changed(arctSuggestionsAnswer(), (d) => { d.artists[0].disambiguation = ""; }), ["artists.0.disambiguation"]],
+    ["a suggestion's null disambiguation", changed(arctSuggestionsAnswer(), (d) => { d.artists[0].disambiguation = null; }), ["artists.0.disambiguation"]],
+    ["a suggestion's mbid that isn't an mbid", changed(arctSuggestionsAnswer(), (d) => { d.artists[0].mbid = "a74b1b7f"; }), ["artists.0.mbid"]],
+    ["no artists key", {}, ["artists"]],
+  ])("AC-8: rejects the suggestions answer with %s, on that field", (_why, answer, reasons) => {
     expect(artistSuggestionsResponseSchema.safeParse(answer).success).toBe(false);
+    expect(whyRejected(artistSuggestionsResponseSchema, answer)).toEqual(reasons);
   });
 });
 
@@ -220,9 +253,12 @@ describe("admin status config with MusicBrainz contact", () => {
     ["MusicBrainz", { name: "MusicBrainz", present: false }],
     ["musicbrainz contact (lower case)", { name: "musicbrainz contact", present: false }],
     ["a value key", { name: "MusicBrainz contact", present: true, value: "ops@example.org" }],
-  ])("AC-9: rejects a config entry named %s", (_why, entry) => {
+  ])("AC-9: rejects a config entry named %s, on that entry", (_why, entry) => {
     const status = changed(adminStatusAnswer(), (d) => { d.config.push(entry); });
     expect(adminStatusResponseSchema.safeParse(status).success).toBe(false);
+    const reasons = whyRejected(adminStatusResponseSchema, status);
+    // The entry is appended after the four base entries, so it sits at config index 4.
+    expect(reasons).toEqual([("value" in entry) ? "unknown key value" : "config.4.name"]);
   });
 });
 
@@ -253,6 +289,8 @@ describe("inferred types of the Artist suggestions contract", () => {
     expectTypeOf(artistSuggestionsResponseSchema.parse).returns.toEqualTypeOf<ArtistSuggestionsResponse>();
     const parsed = artistSuggestionsResponseSchema.parse(arctSuggestionsAnswer());
     expectTypeOf(parsed).toEqualTypeOf<ArtistSuggestionsResponse>();
-    expect(parsed.artists[0]?.source).toBe("setlistfm");
+    // A runtime check too, because expectTypeOf only gates under `npm run typecheck` (tsconfig
+    // includes test/), not under `vitest run`.
+    expect(parsed.artists.map((suggestion) => suggestion.source)).toEqual(["setlistfm", "setlistfm", "setlistfm"]);
   });
 });

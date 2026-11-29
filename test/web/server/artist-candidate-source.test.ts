@@ -25,12 +25,6 @@ describe("GET /api/artists — every candidate's source", () => {
         { name: "Genesis Owusu", mbid: "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d", source: "setlistfm" },
       ],
     });
-    const body = res.body as { artists: Array<Record<string, unknown>> };
-    expect(body.artists.map((candidate) => Object.keys(candidate).sort())).toEqual([
-      ["disambiguation", "mbid", "name", "source"],
-      ["disambiguation", "mbid", "name", "source"],
-      ["mbid", "name", "source"],
-    ]);
     expectContract(artistsResponseSchema, res.body);
     expectNoLeaks(res);
   });
@@ -92,6 +86,19 @@ describe("GET /api/admin/status — MusicBrainz contact", () => {
     expect((res.body as { config: unknown }).config).toStrictEqual(FIVE_LABELS);
     expect(res.text).not.toContain("PLAYSET_MUSICBRAINZ_CONTACT");
     expect(res.text).not.toContain("ops@example.org");
+  });
+
+  it.each([
+    ["an empty string", ""],
+    ["only whitespace", "   "],
+  ])("AC-12: with PLAYSET_MUSICBRAINZ_CONTACT set to %s → the same 5-label config, MusicBrainz contact missing", async (_why, contact) => {
+    const a = makeAdminHarness({ env: { PLAYSET_MUSICBRAINZ_CONTACT: contact } });
+    const admin = await a.loginAsHost();
+    const res = await a.status(admin);
+    expect(res.status).toBe(200);
+    expectContract(adminStatusResponseSchema, res.body);
+    expect((res.body as { config: unknown }).config).toStrictEqual(FIVE_LABELS);
+    expect(res.text).not.toContain("PLAYSET_MUSICBRAINZ_CONTACT");
   });
 
   it("AC-12: without PLAYSET_MUSICBRAINZ_CONTACT → the same 5-label config", async () => {
