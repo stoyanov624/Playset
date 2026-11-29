@@ -1,6 +1,6 @@
 ---
 name: implementing
-description: Build Playset Slices end to end — PRD → user approval → red/green TDD (test-writer, implementer) → Ralph review loop until it converges → test quality gate → code-review gate → CI → user-approved push, PR and merge. Runs independent Slices of a Wave in parallel git worktrees. Use when the user types /implementing [Id…] or asks to build the next Slice(s).
+description: Build Playset Slices end to end — PRD → self-approval (logged) → red/green TDD (test-writer, implementer) → Ralph review loop until it converges → test quality gate → code-review gate → CI → user-approved push, PR and merge. Runs independent Slices of a Wave in parallel git worktrees. Use when the user types /implementing [Id…] or asks to build the next Slice(s).
 ---
 
 # /implementing [Id…]
@@ -34,6 +34,9 @@ If you are reading this after compaction: re-read each running Slice's state fil
 
 ## Orchestrator Role
 You are a **thin dispatcher**: spawn agents, pass artifacts between them, read state, run the checks yourself, make continue/exit decisions, own the user gates and git. You do NOT write feature code or tests, synthesize findings, deduplicate, or plan fixes — that belongs to the agents (triage belongs to the fix agent).
+
+### Decisions Log
+Judgement calls are yours, not the user's: PRD approval, open questions, dismissals, convergence calls, guardrail overruns (> 50 % dismissed, deferred findings, accepted debt). Log each in `<Worktree>/.ralph/decisions.md` as a row `| # | Phase | Decision | Why | Alternatives |` and keep going; copy the log into the Feature Report. Still ask the user before: pushing or opening a PR, merging, changing an existing test (a test on `main`), and a real conflict.
 
 ### State File
 One per Slice, at `<Worktree>/.ralph/state.md` (untracked, gitignored). The fix agent updates it each round with triage results, the finding tracker and dismissed findings; you read it for convergence decisions.
@@ -104,11 +107,11 @@ Reviewers check against project rules only — do not invoke external skills. Do
 
 ---
 
-## Phase 0: PRD → user gate
+## Phase 0: PRD → self-approval
 Update the state file: Phase 0.
 1. Spawn `prd-writer` (Worktree, PRD number from the Id, brief path; FE: `docs/design.md`; name any API contract change).
 2. Review the PRD yourself: testable ACs with examples, glossary terms only, `Depends on:` and `Module:` filled, "Changes to earlier PRDs" checked against **every** earlier PRD it touches. Send back until good.
-3. **GATE — present all PRDs of the Wave together; the user approves or rejects each.** Approved → `Status: Approved`, commit `docs(PRD-NNNN): …`. Rejected → revise or drop from the Wave.
+3. **Self-approve.** When step 2 finds the PRD good, set `Status: Approved` and commit `docs(PRD-NNNN): …`. Resolve the PRD's open questions yourself (recommended option) and log each in `<Worktree>/.ralph/decisions.md`. Tell the user in one line per PRD; don't wait. Ask only when a PRD would change an existing test (that list needs the user's approval) or drop scope from the brief.
 A `Kind: design` Slice instead: design pass with the `frontend-design` skill (concept grounded in the subject, 4–6 named colour tokens, self-hosted fonts and type scale, a wireframe per screen, banned patterns incl. the craft-floor Refuse list) → `docs/design.md` `Status: Draft` → user approves → `Approved` → straight to Phase 5.
 
 ## Phase 1: Implementation (TDD, split red/green)
@@ -209,7 +212,7 @@ If any non-pre-existing finding exists, spawn a fresh `implementer` (the fix age
 6. Contradicting reviewers → decide by rules files and codebase.
 7. Suggestions — fix only if trivial.
 
-**Dismissal guardrail:** > 50 % dismissed → pause and tell the user (reviewers miscalibrated or dismissals too aggressive).
+**Dismissal guardrail:** > 50 % dismissed → check each dismissal's evidence yourself (reviewers miscalibrated or dismissals too aggressive); if they hold, log it in the decisions log, mention it in your next status line and continue.
 **Abort threshold:** 5+ Critical in one round → group by root cause; 3+ sharing one → fix the root cause; diverse across subsystems → report to the user before restarting Phase 1. Never discard work without analysis.
 
 **Fix:**
