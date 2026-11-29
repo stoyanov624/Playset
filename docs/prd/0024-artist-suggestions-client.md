@@ -1,6 +1,6 @@
 # PRD 0024 — Artist suggestions while typing
 
-Status: Approved
+Status: Implemented
 Slice: 24
 Depends on: 0022
 Module: src/web/client (owner), plus the Artist-field parts of `docs/design.md` (amendment text below, applied by the orchestrator with this PRD's approval) and the existing client tests and fixtures listed under "Changes to earlier PRDs".
