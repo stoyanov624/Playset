@@ -1,6 +1,8 @@
 // The web app under test, built with createApp and fakes of everything it is given:
 // - the core's real services (createRunServices) over a routed fake fetch that plays setlist.fm
 //   REST 1.0 and the Spotify Web API, with a fake sleep, so every core rule and error is the real one;
+//   on request (`musicBrainz: true`) the services also get a MusicBrainz contact and the fake fetch
+//   plays MusicBrainz's Artist search too (off by default, as before);
 //   the Match search is wrapped so tests can count it, hold it at a gate or replace one answer;
 // - the core's in-memory records, a fake usage-event store and a fake rate-limit hit counter;
 // - a Host token source that is connected, not connected or failing;
@@ -78,7 +80,8 @@ export const NOW_ISO = "2026-11-28T14:30:00.000Z";
 
 // ---------------------------------------------------------------- fake HTTP answers
 
-export type Answer = () => Response | Promise<Response>;
+/** A fake answer; it is given the request's cancel signal (when the core sent one). */
+export type Answer = (signal?: AbortSignal) => Response | Promise<Response>;
 
 export const json = (status: number, body?: unknown, headers: Record<string, string> = {}) =>
   new Response(body === undefined ? null : JSON.stringify(body), {
@@ -314,10 +317,22 @@ export interface HarnessOptions {
   /** null: the core's services have no setlist.fm key. */
   setlistFmKey?: string | null;
   host?: HostMode;
+  /**
+   * true: the core's services are built with MUSICBRAINZ (the MusicBrainz fallback on) and the env gets
+   * PLAYSET_MUSICBRAINZ_CONTACT (unless `env` sets it). Off by default.
+   */
+  musicBrainz?: boolean;
 }
 
+/** The MusicBrainz settings the core's services get when a harness turns MusicBrainz on. */
+export const MUSICBRAINZ = { contact: "https://example.org/playset", appVersion: "0.1.0" } as const;
+
 export function makeHarness(opts: HarnessOptions = {}) {
-  const config = readWebConfig({ ...BASE_ENV, ...opts.env });
+  const config = readWebConfig({
+    ...BASE_ENV,
+    ...(opts.musicBrainz ? { PLAYSET_MUSICBRAINZ_CONTACT: MUSICBRAINZ.contact } : {}),
+    ...opts.env,
+  });
 
   // setlist.fm
   const setlists: Record<string, SetlistSource> = { ...defaultSetlists(), ...opts.setlists };
@@ -338,9 +353,23 @@ export function makeHarness(opts: HarnessOptions = {}) {
   };
   let playlistIndex = 0;
 
+  // MusicBrainz: each Artist search takes the next queued answer, then `otherwise` (no hits).
+  const musicBrainz = {
+    answers: [] as Answer[],
+    otherwise: answer(200, { created: "2026-11-28T10:12:44.000Z", count: 0, offset: 0, artists: [] }) as Answer,
+  };
+  /** The cancel signal of each request, as the core handed it to fetch. */
+  const signals = new Map<RecordedRequest, AbortSignal | undefined>();
+  let nextSignal: AbortSignal | undefined;
+
   const coreClock = makeFakeClock();
   const route = async (r: RecordedRequest): Promise<Response> => {
+    const signal = nextSignal;
+    signals.set(r, signal);
     const path = r.url.pathname;
+    if (r.url.hostname === "musicbrainz.org" && path === "/ws/2/artist") {
+      return (musicBrainz.answers.shift() ?? musicBrainz.otherwise)(signal);
+    }
     if (r.url.hostname === "api.setlist.fm") {
       const setlistMatch = /^\/rest\/1\.0\/setlist\/([^/]+)$/.exec(path);
       if (setlistMatch) {
@@ -350,7 +379,7 @@ export function makeHarness(opts: HarnessOptions = {}) {
       }
       if (path === "/rest/1.0/search/artists") {
         const source = artistSearches[r.url.searchParams.get("artistName") ?? ""];
-        if (typeof source === "function") return (source as Answer)();
+        if (typeof source === "function") return (source as Answer)(signal);
         return source === undefined ? setlistFmNotFound() : json(200, structuredClone(source));
       }
       const pageMatch = /^\/rest\/1\.0\/artist\/([^/]+)\/setlists$/.exec(path);
@@ -415,17 +444,25 @@ export function makeHarness(opts: HarnessOptions = {}) {
     }
     throw new Error(`fake fetch: unexpected request to ${r.url.href}`);
   };
-  const http = makeRoutedFetch(route, coreClock);
+  const routed = makeRoutedFetch(route, coreClock);
+  const http = {
+    requests: routed.requests,
+    fetch: (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      nextSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined) ?? undefined;
+      return routed.fetch(input, init);
+    },
+  };
 
   const settingsKey = opts.setlistFmKey === undefined ? SETLISTFM_KEY : opts.setlistFmKey;
-  const core = createRunServices({
+  const coreDeps = {
     fetch: http.fetch,
     sleep: coreClock.sleep,
     now: coreClock.now,
     settings: createMemorySettingsStore({
       settings: settingsKey === null ? { spotifyClientId: CLIENT_ID } : { setlistfmApiKey: settingsKey, spotifyClientId: CLIENT_ID },
     }),
-  });
+  };
+  const core = opts.musicBrainz ? createRunServices({ ...coreDeps, musicBrainz: { ...MUSICBRAINZ } }) : createRunServices(coreDeps);
 
   // The Match search, counted, held at a gate from the n-th search on, or replaced for one test.
   const matchSearches: Array<{ title: string; accessToken: string }> = [];
@@ -513,6 +550,7 @@ export function makeHarness(opts: HarnessOptions = {}) {
 
   const isSetlistFm = (r: RecordedRequest) => r.url.hostname === "api.setlist.fm";
   const isSpotify = (r: RecordedRequest) => r.url.hostname === "api.spotify.com";
+  const isMusicBrainz = (r: RecordedRequest) => r.url.hostname === "musicbrainz.org";
 
   return {
     app,
@@ -533,6 +571,10 @@ export function makeHarness(opts: HarnessOptions = {}) {
     matchSearches,
     overrides,
     http,
+    coreClock,
+    musicBrainz,
+    signals,
+    musicBrainzRequests: () => http.requests.filter(isMusicBrainz),
     setlistFmRequests: () => http.requests.filter(isSetlistFm),
     spotifyRequests: () => http.requests.filter(isSpotify),
     playlistRequests: () => http.requests.filter((r) => isSpotify(r) && r.url.pathname !== "/v1/search"),

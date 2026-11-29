@@ -20,6 +20,7 @@ import type { RouteContext, WebServices } from "./routes/context.js";
 import { createRoutes } from "./routes/create.js";
 import { previewRoutes } from "./routes/preview.js";
 import { setlistRoutes } from "./routes/setlists.js";
+import { suggestionRoutes } from "./routes/suggestions.js";
 import type { UsageEvents } from "./usage-events.js";
 
 export type { WebServices } from "./routes/context.js";
@@ -142,7 +143,13 @@ export function createApp(deps: AppDeps): express.Express {
       redactorFor: (extra) => createRedactor(() => [...extra(), ...appSecrets()]),
     }),
   );
-  app.use(artistRoutes(context), setlistRoutes(context), previewRoutes(context), createRoutes(context));
+  app.use(
+    artistRoutes(context),
+    suggestionRoutes(context),
+    setlistRoutes(context),
+    previewRoutes(context),
+    createRoutes(context),
+  );
   app.use("/api", () => {
     throw new VisitorError(CATALOGUE.nothingHere);
   });

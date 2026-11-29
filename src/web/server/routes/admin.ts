@@ -177,10 +177,13 @@ export function adminRoutes(context: AdminContext): Router {
         ? { connected: true, ...(stored.displayName === undefined ? {} : { displayName: stored.displayName }) }
         : { connected: false };
     // Startup refuses a config without the required settings, so while the server runs each one
-    // is present. The MusicBrainz contact is not read yet, so no MusicBrainz request can be made.
+    // is present. Only the MusicBrainz contact is optional.
     const status: AdminStatusResponse = {
       hostAccount,
-      config: CONFIG_ITEMS.map((name) => ({ name, present: name !== "MusicBrainz contact" })),
+      config: CONFIG_ITEMS.map((name) => ({
+        name,
+        present: name !== "MusicBrainz contact" || config.musicBrainzContact !== undefined,
+      })),
       usage: await events.readUsage(today),
       rateLimitHitsToday: rateLimitHits.count(today),
     };

@@ -65,6 +65,9 @@ export const CATALOGUE = {
     hint: "Use 1 to 200 characters.",
     log: "none",
   }),
+  suggestionNameInvalid: define("INVALID_INPUT", 400, "Type at least 2 letters to see suggestions.", {
+    log: "none",
+  }),
   setlistPageInvalid: define("INVALID_INPUT", 400, "That Artist or page isn't valid.", {
     hint: "Search for the Artist again.",
     log: "none",
@@ -99,6 +102,11 @@ export const CATALOGUE = {
   nothingHere: define("NOT_FOUND", 404, "There's nothing here.", { log: "none" }),
   tooManyPreviews: define("RATE_LIMITED", 429, "Too many previews from here in the last hour.", {
     hint: "Wait a little, then try again. Setlists that already have a preview stay free.",
+    log: "none",
+  }),
+  // Search has no per-address limit, so a Visitor over this one can still find the Artist.
+  tooManySuggestions: define("RATE_LIMITED", 429, "Too many suggestions from here in the last hour.", {
+    hint: "Wait a little, or press Search.",
     log: "none",
   }),
   tooManyPlaylists: define("RATE_LIMITED", 429, "Too many playlists from here in the last hour.", {
