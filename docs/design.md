@@ -192,8 +192,48 @@ All at 375px unless marked desktop. `[ Button ]` = button, `[_____]` = input, `�
 └─────────────────────────────────────┘
 ```
 Desktop (≥ 48rem): input and button on one row (`[ input ……… ][ Search ]`), button width auto; both forms within `--flow-max`; headline `--text-3xl` at ≥ 64rem, still left-aligned.
-- Two separate `<form>`s, each submits on Enter. No search-as-you-type, no autocomplete list.
+- Two separate `<form>`s, each submits on Enter (with no suggestion highlighted, for the Artist form).
+- The Artist field suggests Artists while the Visitor types (5.1a). This lift is for the Artist field only: the setlist.fm link field has no suggestions, and no field completes the typed text inline.
 - Search empty → INVALID_INPUT field state (5.9) without a request (client-side required check uses the same visual).
+
+### 5.1a Artist suggestions (Artist field on Start and candidates)
+```
+│ Artist                              │ <label> sm 700
+│ [radioh|_______________________]    │ input, --control-h, --border-control
+│ ┌─────────────────────────────────┐ │ listbox: bg paper, 1px ink-soft border, radius none,
+│ │ Radiohead                       │ │ directly under the input, full input width, in flow
+│ │ English rock band               │ │ (pushes the Search button down; no overlay, no shadow)
+│ ├─────────────────────────────────┤ │ hair rule between options
+│ │▓Radiohead Tribute▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│ │ highlighted = bg sunk + 3px spike outline inset on all four sides
+│ ├─────────────────────────────────┤ │
+│ │ Radiohead Jazz                  │ │ name base 700 (text font, not display), min 44px
+│ └─────────────────────────────────┘ │ max 8 options, no inner scroll
+│ [ (search) Search              ]    │ primary, unchanged
+```
+MusicBrainz answer (sm ink-soft line above the listbox, not an option):
+```
+│ [radiohed______________________]    │
+│ Nothing on setlist.fm by that name. │ sm ink-soft
+│ Close matches:                      │
+│ ┌─────────────────────────────────┐ │
+│ │ Radiohead                       │ │
+│ │ English rock band               │ │ disambiguation sm ink-soft
+│ └─────────────────────────────────┘ │
+```
+Looking and empty (one sm ink-soft line under the input, no box):
+```
+│ [radioh________________________]    │
+│ (◌) Looking…                        │ only when no earlier list is showing
+│ No suggestions. Press Search to     │ empty answer; not an option
+│ look on setlist.fm.                 │
+```
+- Appears 300 ms after the last keystroke once the trimmed text has 2 characters; an earlier list stays while the next one loads. Failures close the popup silently; Search shows its own errors.
+- Desktop ≥ 48rem: the listbox spans the input only (not the button) and sits below the input + button row.
+- Options: name base 700 (text font), disambiguation sm ink-soft below; padding-block `--space-2`, padding-inline `--space-3`, min-height `--target`; `--border-hair` between options. Long names wrap (`overflow-wrap: anywhere`), never ellipsis.
+- Highlight (keyboard): bg `--color-sunk` plus `outline: 3px solid var(--color-spike); outline-offset: -3px` (all four sides). Hover (`@media (hover: hover)`): bg `--color-sunk` only. No pink fill: pink stays for the one primary action.
+- No entrance transition; under reduced motion nothing animates and the spinner is static.
+- The popup never moves focus; the input keeps its own focus ring.
+- On the candidates screen the prefilled field shows no popup until the Visitor edits the text.
 
 ### 5.2 Artist candidates (always shown, also for one exact match)
 ```
@@ -219,6 +259,7 @@ Desktop (≥ 48rem): input and button on one row (`[ input ……… ][ Search ]
 - `<ol>` of links; name in display lg 600, disambiguation text sm. Whole row is the link target.
 - One result still shows this list ("1 Artist found for …"); never auto-navigates.
 - Searching: Search button shows `(◌) Searching…` (aria-disabled), the previous list stays until results arrive.
+- MusicBrainz candidates (Search found nothing on setlist.fm): the sm ink-soft line "Nothing on setlist.fm by that name. Close matches:" sits between the "… found for" line and the list. Still never auto-navigates.
 
 No result:
 ```
@@ -269,6 +310,18 @@ Empty:
 │ No Setlists with songs yet          │ h2 display lg
 │ setlist.fm has no Setlist with      │ body ink-soft
 │ songs for this Artist.              │
+│ [ Search for another Artist    ]    │ secondary (link to /)
+```
+
+Artist setlist.fm doesn't know (page 1 empty, no Artist name, no more pages):
+```
+│ Nordlys Trio                        │ h1 (picked name, else "Artist")
+│                                     │
+│ No Setlists on setlist.fm           │ h2 display lg
+│ setlist.fm has no Setlists for this │ body ink-soft
+│ Artist yet. This Artist was found   │ second sentence only after a
+│ on MusicBrainz, so setlist.fm may   │ MusicBrainz pick
+│ not know it.                        │
 │ [ Search for another Artist    ]    │ secondary (link to /)
 ```
 
@@ -640,6 +693,7 @@ Every interactive element: min 44×44px target (`--target`), visible `:focus-vis
 - `<label>` above (sm 700, ink, `margin-block-end: var(--space-2)`); input height `--control-h`, full width, bg paper, `--border-control`, `--radius-control`, text base, padding-inline `--space-3`, placeholder ink-soft and only as an example (never the label).
 - Hover: border ink. Focus-visible: spike ring. Invalid: `border: 2px solid var(--color-caution)`, `aria-invalid="true"`, message + hint below linked with `aria-describedby`. Disabled is not used.
 - Artist input: `type="search"`, `autocomplete="off"`, `enterkeyhint="search"`. Link input: `type="url"`, `inputmode="url"`, `enterkeyhint="go"`.
+- Artist input is a combobox (WAI-ARIA 1.2, list autocomplete, no inline completion): `role="combobox"`, `aria-autocomplete="list"`, `aria-expanded`, `aria-controls` → `<ul role="listbox" aria-label="Artist suggestions">` of `<li role="option" id=… aria-selected>`; `aria-activedescendant` on the input names the highlighted option; DOM focus stays in the input; the visible `<label>` stays. Keys: ArrowDown/ArrowUp move the highlight (wrapping; ArrowDown reopens a closed list), Enter picks the highlighted option or submits when none is, Escape closes (never clears the text), Tab closes and moves on without picking, Home/End stay text keys. Click or tap picks; a click outside closes. Look in 5.1a.
 
 ### 6.3 List rows (Artist candidates, Setlists, Misses jump list)
 - Whole row is one `<a>`; `display: grid`; padding-block `--space-3`; border-bottom `--border-hair`; trailing ChevronRight 20px ink-soft.
@@ -675,7 +729,7 @@ Described in 5.6. States: Matching (spinner + "Matching…"), Match, Miss, Unkno
 
 ### 6.10 Focus, headings, live regions
 - After each step (candidates, Setlist list, Preview, Playlist created/updated, screen-level error, Terms, Admin) focus moves to the new screen's heading: headings are `tabindex="-1"`, focused with `preventScroll: false`, `scroll-margin-top: var(--space-5)`; programmatic focus on a heading shows no ring (it isn't operable).
-- One visually hidden `aria-live="polite"` region per screen (in the layout, always mounted) for: Matching progress (throttled, 5.5), "Creating playlist" / "Updating playlist", "Link copied", "20 more Setlists loaded", rate-limit start/end. Errors from an action use `role="alert"` on the alert itself.
+- One visually hidden `aria-live="polite"` region per screen (in the layout, always mounted) for: Matching progress (throttled, 5.5), "Creating playlist" / "Updating playlist", "Link copied", "20 more Setlists loaded", rate-limit start/end, suggestion counts ("3 suggestions", "No suggestions", "Nothing on setlist.fm by that name. 1 close match"). Errors from an action use `role="alert"` on the alert itself.
 - Sticky Set headings in the sheet: `position: sticky; top: 0; background: var(--color-paper)`, z above rows; they never cover a focused row (`scroll-margin-top` on rows = Set heading height).
 - Document `<title>` changes per screen: "Playset", "Arctic Monkeys – Setlists – Playset", "Arctic Monkeys, 27 Nov 2026 – Playset", "Admin – Playset".
 
@@ -729,7 +783,7 @@ Also banned in Playset:
 - Uniform soft grey drop shadows; shadows on anything except the mobile sticky bar.
 - Entrance animations per section, hover lifts/scale, parallax, confetti on success, skeleton shimmer.
 - Toasts or snackbars (confirmations are inline + live region); tooltips or hover-only information.
-- Search-as-you-type, autocomplete dropdowns, auto-picking a single Artist, infinite scroll (Load more is explicit).
+- Search-as-you-type and autocomplete lists anywhere except the Artist field's suggestions (5.1a); inline completion of typed text; auto-picking an Artist (a single candidate or suggestion is never opened by itself); suggestion lists as floating overlays with shadows; infinite scroll (Load more is explicit).
 - Placeholder text used as a label; icon-only buttons without visible text.
 - Truncating names with ellipsis or line clamps; horizontal scrolling at any width ≥ 320px.
 - Centred or justified body text.
