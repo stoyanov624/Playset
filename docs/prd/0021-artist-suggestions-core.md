@@ -103,9 +103,9 @@ Unless stated otherwise: setlist.fm key `sfm-test-key-0f3c9a`; MusicBrainz confi
 | `the national` | `the national~` |
 | `Florence + the Machine` | `Florence~ \+ the Machine~` |
 | `Simon & Garfunkel` | `Simon~ \& Garfunkel~` |
-| `Guns N' Roses` | `Guns N' Roses~` |
+| `Guns N' Roses` | `Guns~ N' Roses~` |
 | `blink-182` | `blink\-182~` |
-| `Sunn O)))` | `Sunn O\)\)\)~` |
+| `Sunn O)))` | `Sunn~ O\)\)\)~` |
 | `Panic! at the Disco` | `Panic\!~ at the Disco~` |
 | `sigur rós` | `sigur~ rós` (`rós` has 3 characters and stays plain) |
 | `Beyoncé` | `Beyoncé~` |

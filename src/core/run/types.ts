@@ -5,6 +5,7 @@ import type {
   PlaylistToUpdate,
   SetlistPlaylistUpdate,
 } from "../setlist-playlist/index.js";
+import type { MusicBrainzArtist, SearchMusicBrainzArtistsOptions } from "../musicbrainz/index.js";
 import type { SetlistPlaylistRecords } from "./records.js";
 import type { ArtistCandidates, SetlistPage } from "../setlistfm/index.js";
 
@@ -48,6 +49,44 @@ export interface SetlistBrowsingServices {
   findArtistCandidates(name: string): Promise<ArtistCandidates>;
   /** One page of the Artist's setlists; a page setlist.fm doesn't have is empty with no more. */
   getSetlistPage(mbid: string, page: number): Promise<SetlistPage>;
+  /**
+   * MusicBrainz's close matches for a misspelt name, asked only when setlist.fm has no Artist for it.
+   * Absent when MusicBrainz is not configured: then there is no typo fallback.
+   */
+  searchMusicBrainzArtists?(name: string, options?: SearchMusicBrainzArtistsOptions): Promise<MusicBrainzArtist[]>;
+}
+
+/** Where an Artist suggestion came from. */
+export type ArtistSuggestionSource = "setlistfm" | "musicbrainz";
+
+/** An Artist offered for a typed name, marked with where it came from. */
+export interface ArtistSuggestion {
+  name: string;
+  mbid: string;
+  /** A short description; absent when none is given. */
+  disambiguation?: string;
+  source: ArtistSuggestionSource;
+}
+
+/**
+ * The Artist suggestions for a typed name, and what became of the MusicBrainz fallback: "not-needed" when
+ * setlist.fm had Artists, "used" when MusicBrainz answered, "off" when it was not asked although setlist.fm
+ * had none, "unavailable" when it was asked and failed.
+ */
+export interface SuggestArtistsResult {
+  suggestions: ArtistSuggestion[];
+  fallback: "not-needed" | "used" | "off" | "unavailable";
+}
+
+export interface SuggestArtistsOptions {
+  /** Ends the step with a RunCancelledError; no further request is sent and a late answer is ignored. */
+  signal?: AbortSignal | undefined;
+}
+
+/** The Artists found on Search; `autoPick` only ever comes from setlist.fm, never from a fuzzy match. */
+export interface FoundArtists {
+  candidates: ArtistSuggestion[];
+  autoPick?: ArtistSuggestion;
 }
 
 /** A short description of one Setlist, enough to pick its Show from a list. */
