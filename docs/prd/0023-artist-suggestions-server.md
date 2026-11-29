@@ -1,6 +1,6 @@
 # PRD 0023 — Serve Artist suggestions
 
-Status: Approved
+Status: Implemented
 Slice: 23
 Depends on: 0021, 0022
 Module: src/web/server
