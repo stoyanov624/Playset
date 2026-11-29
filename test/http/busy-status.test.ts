@@ -126,6 +126,46 @@ describe("createRequester — a busy status (T1)", () => {
     expect(calls[1]!.at).toBeLessThan(T0 + 200 + 61_000);
   });
 
+  it("AC-9: a later busy answer with a shorter Retry-After does not shorten the hold-back", async () => {
+    // Two requests in flight; each answer is released by hand at a chosen clock time.
+    const clock = fakeClock();
+    const calls: { at: number; answer: (res: Response) => void }[] = [];
+    const fetch = (_input: string): Promise<Response> =>
+      new Promise((resolve) => calls.push({ at: clock.now(), answer: resolve }));
+    const busyResponse = (retryAfter: string) =>
+      new Response(JSON.stringify({ error: "The MusicBrainz web server is currently busy. Please try again later." }), {
+        status: 503,
+        headers: { "Content-Type": "application/json", "retry-after": retryAfter },
+      });
+    const request = createRequester(
+      { name: "MusicBrainz", maxAttempts: 1, minIntervalMs: 1100, busyStatuses: [503] } as RequestPolicy,
+      { fetch, sleep: clock.sleep, now: clock.now },
+    );
+    const settle = async (count: number) => {
+      for (let i = 0; i < 50 && calls.length < count; i++) await new Promise((r) => setTimeout(r, 0));
+    };
+
+    const first = captureError(() => request(MB_URL));
+    const second = captureError(() => request(MB_URL));
+    await settle(2);
+    expect(calls.map((c) => c.at - T0)).toEqual([0, 1100]);
+
+    clock.advance(T0 + 2000 - clock.now());
+    calls[0]!.answer(busyResponse("30")); // holds back until t = 32000
+    expect(((await first) as HttpError).status).toBe(503);
+
+    clock.advance(T0 + 2500 - clock.now());
+    calls[1]!.answer(busyResponse("1")); // would only hold back until t = 3500
+    expect(((await second) as HttpError).status).toBe(503);
+
+    const third = request(MB_URL);
+    await settle(3);
+    expect(calls).toHaveLength(3);
+    expect(calls[2]!.at).toBeGreaterThanOrEqual(T0 + 32_000);
+    calls[2]!.answer(new Response(JSON.stringify({ artists: [] }), { status: 200 }));
+    expect((await third).status).toBe(200);
+  });
+
   it("AC-9: with a busy status, 429 handling is unchanged (Retry-After: 2 is waited for, then resent)", async () => {
     const { request, calls, clock } = setup({ busyStatuses: [503], maxAttempts: 4 }, [tooManyRequests("2"), ok({ artists: [] })]);
 
