@@ -1,0 +1,33 @@
+{
+  "created": "2026-11-28T10:15:31.000Z",
+  "count": 412,
+  "offset": 0,
+  "artists": [
+    {
+      "id": "66c662b6-6e2f-4930-8610-912e24c63ed1",
+      "type": "Group",
+      "score": 100,
+      "name": "AC/DC",
+      "sort-name": "AC/DC",
+      "country": "AU",
+      "tags": [{ "count": 25, "name": "hard rock" }],
+      "aliases": [{ "sort-name": "ACDC", "name": "ACDC", "locale": null, "type": "Search hint", "primary": null }]
+    },
+    {
+      "id": "5f607182-93a4-4b52-8e3f-4a5b6c7d8e94",
+      "type": "Group",
+      "score": 73,
+      "name": "AC/DC UK",
+      "sort-name": "AC/DC UK",
+      "country": "GB",
+      "disambiguation": "UK AC/DC tribute band"
+    },
+    {
+      "id": "6071a2b3-a4b5-4c63-9f40-5b6c7d8e9fa5",
+      "type": "Group",
+      "score": 52,
+      "name": "AC/DCeased",
+      "sort-name": "AC/DCeased"
+    }
+  ]
+}
