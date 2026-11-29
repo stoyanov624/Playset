@@ -1,6 +1,6 @@
-// Every Artist candidate the server sends says it came from setlist.fm, and the admin status
-// lists the optional "MusicBrainz contact" setting as missing (examples S8 and S9 of the Artist
-// suggestions contract). setlist.fm is the routed fake behind the core's real services.
+// Every Artist candidate the server sends says where it came from (setlist.fm here), and the admin
+// status lists the optional "MusicBrainz contact" setting as present only when the operator set a
+// valid one (the contact is now read). setlist.fm is the routed fake behind the core's real services.
 import { describe, expect, it } from "vitest";
 import { adminStatusResponseSchema, artistsResponseSchema } from "../../../src/web/shared/index.js";
 import { makeAdminHarness } from "./fixtures/admin";
@@ -77,13 +77,16 @@ describe("GET /api/admin/status — MusicBrainz contact", () => {
     { name: "MusicBrainz contact", present: false },
   ];
 
-  it("AC-12: with PLAYSET_MUSICBRAINZ_CONTACT set → the 5 labels in contract order, MusicBrainz contact missing last, no env name or value in the body", async () => {
+  it("AC-12: with PLAYSET_MUSICBRAINZ_CONTACT set → the 5 labels in contract order, MusicBrainz contact present last, no env name or value in the body", async () => {
     const a = makeAdminHarness({ env: { PLAYSET_MUSICBRAINZ_CONTACT: "ops@example.org" } });
     const admin = await a.loginAsHost();
     const res = await a.status(admin);
     expect(res.status).toBe(200);
     expectContract(adminStatusResponseSchema, res.body);
-    expect((res.body as { config: unknown }).config).toStrictEqual(FIVE_LABELS);
+    expect((res.body as { config: unknown }).config).toStrictEqual([
+      ...FIVE_LABELS.slice(0, 4),
+      { name: "MusicBrainz contact", present: true },
+    ]);
     expect(res.text).not.toContain("PLAYSET_MUSICBRAINZ_CONTACT");
     expect(res.text).not.toContain("ops@example.org");
   });

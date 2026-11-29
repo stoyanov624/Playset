@@ -20,6 +20,7 @@ const defaults = {
   createLimit: 10,
   dailyLimit: 200,
   trustProxy: false,
+  suggestLimit: 300,
 };
 
 function configError(env: Record<string, string>): WebConfigError {

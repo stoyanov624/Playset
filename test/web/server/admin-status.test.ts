@@ -58,8 +58,8 @@ function days(today: string): string[] {
 
 const zeroDays = (today: string) => days(today).map((date) => ({ date, created: 0, updated: 0, opened: 0 }));
 
-// Every required setting is present; the optional MusicBrainz contact is not read yet, so it is
-// reported missing whatever the env holds. Spelt out so a label or order change in the contract
+// Every required setting is present; the optional MusicBrainz contact is not set in this harness's
+// env, so it is reported missing. Spelt out so a label or order change in the contract
 // fails here instead of being followed.
 const CONFIG = [
   { name: "setlist.fm API key", present: true },
