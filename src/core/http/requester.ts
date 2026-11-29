@@ -44,6 +44,8 @@ export interface RequesterDeps {
 export type Requester = FetchLike;
 
 const DEFAULT_RETRY_AFTER_MS = 1000;
+/** A busy service's Retry-After holds back at most this long, so one odd header cannot stall it for hours. */
+const MAX_BUSY_HOLD_BACK_MS = 60_000;
 
 /**
  * A request function for one service: throttling, retries on HTTP 429 honouring Retry-After, typed
@@ -114,7 +116,7 @@ export function createRequester(policy: RequestPolicy, deps: RequesterDeps = {})
         continue;
       }
       if (policy.busyStatuses?.includes(response.status)) {
-        heldBackUntil = now() + retryAfterMs(response.headers.get("Retry-After"));
+        heldBackUntil = now() + Math.min(retryAfterMs(response.headers.get("Retry-After")), MAX_BUSY_HOLD_BACK_MS);
         // The busy answer's body is never read; dropping it frees the connection at once.
         void response.body?.cancel().catch(() => {});
         throw new HttpError(redact(`${policy.name} is busy (HTTP ${response.status}).`), {

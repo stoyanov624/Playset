@@ -12,6 +12,8 @@ const SEARCH_LIMIT = 8;
 const MIN_SCORE = 70;
 /** Tokens this long or longer are searched fuzzily; shorter ones would match too much. */
 const MIN_FUZZY_TOKEN_LENGTH = 4;
+/** Upper-case words MusicBrainz reads as operators; an Artist name like "Hall AND Oates" means the word. */
+const OPERATOR_WORDS = new Set(["AND", "OR", "NOT"]);
 /** A search, its wait for a turn included, gives up after this long: the Visitor is still typing. */
 const SEARCH_TIMEOUT_MS = 3000;
 
@@ -103,12 +105,14 @@ export function createMusicBrainzClient(config: MusicBrainzConfig, deps: MusicBr
 
 /**
  * The typed name as a fuzzy Lucene query: whitespace collapsed, every Lucene special character escaped, and
- * `~` on each token of 4 or more characters (counted before escaping).
+ * `~` on each token of 4 or more characters (counted before escaping); the operator words AND, OR and NOT
+ * are sent lower case so they are searched as words.
  */
 function fuzzyQuery(name: string): string {
   return name
     .trim()
     .split(/\s+/)
+    .map((token) => (OPERATOR_WORDS.has(token) ? token.toLowerCase() : token))
     .map((token) => {
       const escaped = token.replace(/[+\-&|!(){}[\]^"~*?:\\/]/g, "\\$&");
       return [...token].length >= MIN_FUZZY_TOKEN_LENGTH ? `${escaped}~` : escaped;
