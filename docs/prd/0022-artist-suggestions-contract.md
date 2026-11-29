@@ -1,6 +1,6 @@
 # PRD 0022 — Artist suggestions in the web contract
 
-Status: Approved
+Status: Implemented
 Slice: 22
 Depends on: 0020
 Module: src/web/shared (owner). Approved scope widening (minimal, to keep the build green): `src/web/server` (the Artist search answer's shaping and the admin status config list) and the existing server and client tests and fixtures listed under "Changes to earlier PRDs".
