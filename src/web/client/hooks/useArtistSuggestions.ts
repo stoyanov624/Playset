@@ -47,7 +47,13 @@ function listOf(answer: ArtistSuggestionsResponse): SuggestionsView {
     : { kind: "list", artists: answer.artists, musicBrainz: isMusicBrainzAnswer(answer.artists) };
 }
 
-export interface ArtistSuggestions {
+/** The highlighted option, tied to the list it was highlighted in. */
+interface Highlight {
+  artists: ArtistSuggestion[];
+  index: number;
+}
+
+interface ArtistSuggestions {
   view: SuggestionsView;
   /** The highlighted option's index in `view`'s list, or null. */
   highlight: number | null;
@@ -71,7 +77,7 @@ export function useArtistSuggestions(resetKey: string): ArtistSuggestions {
   const [settled, setSettled] = useState<Settled | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [open, setOpen] = useState(false);
-  const [highlight, setHighlight] = useState<number | null>(null);
+  const [highlight, setHighlight] = useState<Highlight | null>(null);
   // What showed when the text last changed: a list stays until the next answer replaces it, and
   // "Looking…" stays through the pause instead of flickering.
   const [carried, setCarried] = useState<SuggestionsView>(CLOSED);
@@ -81,14 +87,18 @@ export function useArtistSuggestions(resetKey: string): ArtistSuggestions {
   const handledErrorAt = useRef(0);
   const announcedId = useRef(-1);
 
-  const [shownKey, setShownKey] = useState(resetKey);
-  if (resetKey !== shownKey) {
-    setShownKey(resetKey);
+  function reset() {
     setSettled(null);
     setWaiting(false);
     setOpen(false);
     setHighlight(null);
     setCarried(CLOSED);
+  }
+
+  const [shownKey, setShownKey] = useState(resetKey);
+  if (resetKey !== shownKey) {
+    setShownKey(resetKey);
+    reset();
   }
   // A pause still running for the old name (or a field that is going away) asks for nothing.
   useEffect(() => () => clearTimeout(timer.current), [resetKey]);
@@ -110,7 +120,9 @@ export function useArtistSuggestions(resetKey: string): ArtistSuggestions {
     else if (carried.kind === "list") view = carried;
     else if ((settled !== null && query.isFetching) || (waiting && carried.kind === "looking")) view = LOOKING;
   }
-  const shownHighlight = view.kind === "list" && highlight !== null && highlight < view.artists.length ? highlight : null;
+  // A highlight made in an earlier list that is still showing while the next answer is awaited
+  // doesn't carry over to the new list: the Visitor never saw that option highlighted.
+  const shownHighlight = view.kind === "list" && highlight !== null && highlight.artists === view.artists ? highlight.index : null;
 
   // Only a failure that just happened starts a wait, not one kept in the cache from earlier.
   const error = settled === null ? null : query.error;
@@ -133,11 +145,7 @@ export function useArtistSuggestions(resetKey: string): ArtistSuggestions {
 
   function stop() {
     clearTimeout(timer.current);
-    setSettled(null);
-    setWaiting(false);
-    setOpen(false);
-    setHighlight(null);
-    setCarried(CLOSED);
+    reset();
   }
 
   function edited(previous: string, next: string) {
@@ -155,8 +163,12 @@ export function useArtistSuggestions(resetKey: string): ArtistSuggestions {
     setWaiting(true);
     timer.current = setTimeout(() => {
       setWaiting(false);
-      // Asking again before a rate limit's wait is over would only be refused again.
-      if (Date.now() < blockedUntil.current) return;
+      // Asking again before a rate limit's wait is over would only be refused again, and a list
+      // for an earlier text would no longer match what the Visitor typed.
+      if (Date.now() < blockedUntil.current) {
+        setCarried(CLOSED);
+        return;
+      }
       nextId.current += 1;
       setSettled({ text, id: nextId.current });
     }, LIMITS.artistSuggestionDebounceMs);
@@ -164,8 +176,8 @@ export function useArtistSuggestions(resetKey: string): ArtistSuggestions {
 
   function move(step: 1 | -1, artists: ArtistSuggestion[]) {
     const count = artists.length;
-    if (shownHighlight === null) setHighlight(step === 1 ? 0 : count - 1);
-    else setHighlight((shownHighlight + step + count) % count);
+    const index = shownHighlight === null ? (step === 1 ? 0 : count - 1) : (shownHighlight + step + count) % count;
+    setHighlight({ artists, index });
   }
 
   function keyDown(event: KeyboardEvent<HTMLInputElement>): ArtistSuggestion | null {
@@ -175,7 +187,7 @@ export function useArtistSuggestions(resetKey: string): ArtistSuggestions {
         if (view.kind === "list") move(1, view.artists);
         else if (!open && answer !== undefined && answer.artists.length > 0) {
           setOpen(true);
-          setHighlight(0);
+          setHighlight({ artists: answer.artists, index: 0 });
         }
         return null;
       case "ArrowUp":
