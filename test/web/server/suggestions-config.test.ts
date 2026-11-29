@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { WebConfigError, musicBrainzOptions, readWebConfig } from "../../../src/web/server/index.js";
-import { CLIENT_ID, COOKIE_SECRET, HOST_ID, REQUIRED_ENV, SETLISTFM_KEY, makeHarness } from "./fixtures/harness";
+import { CLIENT_ID, COOKIE_SECRET, HOST_ID, REQUIRED_ENV, SETLISTFM_KEY, makeHarness, makeLogger } from "./fixtures/harness";
 import { MB_OFF_LINE } from "./fixtures/suggestions";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -124,7 +124,8 @@ describe("readWebConfig — the MusicBrainz contact (AC-2)", () => {
   ])("AC-2: PLAYSET_MUSICBRAINZ_CONTACT=%j → the contact sentence, without the value", (value) => {
     const err = configError({ ...REQUIRED_ENV, PLAYSET_MUSICBRAINZ_CONTACT: value });
     expect(err.message).toBe(`Playset can't start: ${CONTACT_SENTENCE}`);
-    expect(err.message).not.toContain(value);
+    // "https://" is part of the sentence itself, so only values the sentence doesn't hold can be checked.
+    if (!CONTACT_SENTENCE.includes(value)) expect(err.message).not.toContain(value);
   });
 
   it("AC-2: three problems → PLAYSET_TRUST_PROXY, then the limit, then the contact; no value in the message (C1)", () => {
@@ -173,21 +174,34 @@ describe("the entry file with a bad MusicBrainz contact (AC-2)", () => {
 // ---------------------------------------------------------------- AC-3
 
 describe("the startup line when the MusicBrainz fallback is off (AC-3)", () => {
-  it("AC-3: a config without a MusicBrainz contact → logger.info once with exactly the fallback-off line", () => {
-    const h = makeHarness();
-    const lines = h.log.calls.filter((c) => c.message.includes("MusicBrainz"));
-    expect(lines).toEqual([{ level: "info", message: MB_OFF_LINE, details: undefined }]);
+  it("AC-3: musicBrainzOptions on a config without a MusicBrainz contact → logger.info once with exactly the fallback-off line", () => {
+    const log = makeLogger();
+    musicBrainzOptions(readWebConfig({ ...REQUIRED_ENV }), log.logger);
+    expect(log.calls).toEqual([{ level: "info", message: MB_OFF_LINE, details: undefined }]);
   });
 
   it.each([
     ["empty", ""],
     ["whitespace-only", "   "],
   ])("AC-3: an %s contact counts as not set → the fallback-off line once", (_why, value) => {
-    const h = makeHarness({ env: { PLAYSET_MUSICBRAINZ_CONTACT: value } });
-    expect(h.log.of("info").filter((c) => c.message === MB_OFF_LINE)).toHaveLength(1);
+    const log = makeLogger();
+    musicBrainzOptions(readWebConfig({ ...REQUIRED_ENV, PLAYSET_MUSICBRAINZ_CONTACT: value }), log.logger);
+    expect(log.of("info").filter((c) => c.message === MB_OFF_LINE)).toHaveLength(1);
   });
 
-  it("AC-3: a config with a contact → no fallback-off line, and no log line holds the contact", () => {
+  it("AC-3: musicBrainzOptions on a config with a contact → no fallback-off line, and no log line holds the contact", () => {
+    const log = makeLogger();
+    musicBrainzOptions(readWebConfig({ ...REQUIRED_ENV, PLAYSET_MUSICBRAINZ_CONTACT: "ops@example.org" }), log.logger);
+    expect(log.calls.filter((c) => c.message === MB_OFF_LINE)).toEqual([]);
+    expect(log.allText()).not.toContain("ops@example.org");
+  });
+
+  it("AC-3: building the app without a MusicBrainz contact logs no fallback-off line", () => {
+    const h = makeHarness();
+    expect(h.log.calls.filter((c) => c.message.includes("MusicBrainz fallback is off"))).toEqual([]);
+  });
+
+  it("AC-3: building the app with a contact logs no line holding the contact", () => {
     const h = makeHarness({ env: { PLAYSET_MUSICBRAINZ_CONTACT: "ops@example.org" } });
     expect(h.log.calls.filter((c) => c.message === MB_OFF_LINE)).toEqual([]);
     expect(h.log.allText()).not.toContain("ops@example.org");
@@ -196,15 +210,15 @@ describe("the startup line when the MusicBrainz fallback is off (AC-3)", () => {
 
 // ---------------------------------------------------------------- AC-4
 
-describe("musicBrainzOptions(config) (AC-4)", () => {
+describe("musicBrainzOptions(config, logger) (AC-4)", () => {
   it("AC-4: a config with ops@example.org → exactly { contact, appVersion } with package.json's version (C2)", () => {
     const config = readWebConfig({ ...REQUIRED_ENV, PLAYSET_MUSICBRAINZ_CONTACT: "ops@example.org" });
-    expect(musicBrainzOptions(config)).toStrictEqual({ contact: "ops@example.org", appVersion: PACKAGE_VERSION });
+    expect(musicBrainzOptions(config, makeLogger().logger)).toStrictEqual({ contact: "ops@example.org", appVersion: PACKAGE_VERSION });
   });
 
   it("AC-4: a trimmed https contact is handed on trimmed", () => {
     const config = readWebConfig({ ...REQUIRED_ENV, PLAYSET_MUSICBRAINZ_CONTACT: " https://example.org/playset " });
-    expect(musicBrainzOptions(config)).toStrictEqual({ contact: "https://example.org/playset", appVersion: PACKAGE_VERSION });
+    expect(musicBrainzOptions(config, makeLogger().logger)).toStrictEqual({ contact: "https://example.org/playset", appVersion: PACKAGE_VERSION });
   });
 
   it.each([
@@ -214,6 +228,6 @@ describe("musicBrainzOptions(config) (AC-4)", () => {
   ])("AC-4: a contact %s → undefined", (_why, value) => {
     const env: Record<string, string> = { ...REQUIRED_ENV };
     if (value !== undefined) env.PLAYSET_MUSICBRAINZ_CONTACT = value;
-    expect(musicBrainzOptions(readWebConfig(env))).toBeUndefined();
+    expect(musicBrainzOptions(readWebConfig(env), makeLogger().logger)).toBeUndefined();
   });
 });
