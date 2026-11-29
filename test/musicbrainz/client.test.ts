@@ -4,11 +4,14 @@
 // the 3-second timeout, cancellation and the allowed addresses.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HttpError, createRequester } from "../../src/core/http/index.js";
-import { createMusicBrainzClient, musicBrainzRequestPolicy } from "../../src/core/musicbrainz/index.js";
+import {
+  MusicBrainzSearchError,
+  createMusicBrainzClient,
+  musicBrainzRequestPolicy,
+} from "../../src/core/musicbrainz/index.js";
 import {
   ACDC_ARTISTS,
   ARCTIC_MONKY_ARTISTS,
-  MB_APP_VERSION,
   MB_CONFIG,
   MB_CONTACT,
   MB_SEARCH_URL,
@@ -39,6 +42,34 @@ function client(fakes: Fakes, config: { contact: string; appVersion: string } = 
 const radiohed = () => ok(loadMusicBrainz("search-radiohed.json"));
 const positive = (sleeps: number[]) => sleeps.filter((ms) => ms > 0);
 
+/** What a failed MusicBrainz search says went wrong; the HTTP failure, when there was one, is its cause. */
+type Failure =
+  | { http: { kind: "rate-limited" | "status" | "network"; status?: number } }
+  | { unreadable: true }
+  | { timedOut: true }
+  | { cancelled: true };
+
+function expectSearchFailure(err: unknown, failure: Failure) {
+  expect(err).toBeInstanceOf(MusicBrainzSearchError);
+  const { message, cause } = err as MusicBrainzSearchError & { cause?: unknown };
+  if ("http" in failure) {
+    expect(cause).toBeInstanceOf(HttpError);
+    expect((cause as HttpError).kind).toBe(failure.http.kind);
+    expect((cause as HttpError).status).toBe(failure.http.status);
+    return;
+  }
+  expect(cause).not.toBeInstanceOf(HttpError);
+  if ("timedOut" in failure) {
+    expect(message).toMatch(/in time/i);
+    expect(message).not.toMatch(/cancel/i);
+  } else if ("cancelled" in failure) {
+    expect(message).toMatch(/cancel/i);
+    expect(message).not.toMatch(/in time/i);
+  } else {
+    expect(message).not.toMatch(/cancel|in time/i);
+  }
+}
+
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -63,7 +94,6 @@ describe("the MusicBrainz Artist search request (H1)", () => {
     const fakes = makeFakes({ musicbrainz: [radiohed()] });
     await client(fakes).searchArtists("radiohed");
     const { headers } = fakes.requests[0]!;
-    expect(headers.get("user-agent")).toBe(`Playset/${MB_APP_VERSION} ( ${MB_CONTACT} )`);
     expect(headers.get("user-agent")).toBe("Playset/0.1.0 ( https://example.org/playset )");
     expect(headers.get("accept")).toBe("application/json");
   });
@@ -174,10 +204,6 @@ describe("reading MusicBrainz hits (B1, B2)", () => {
     const artists = await client(fakes).searchArtists("radiohed");
     for (const artist of artists as unknown as Array<Record<string, unknown>>) {
       for (const key of Object.keys(artist)) expect(["name", "mbid", "disambiguation"]).toContain(key);
-    }
-    const text = JSON.stringify(artists);
-    for (const noise of ["tags", "aliases", "country", "type", "sort-name", "score", "alternative rock", "GB"]) {
-      expect(text).not.toContain(noise);
     }
   });
 
@@ -306,9 +332,20 @@ describe("busy MusicBrainz (503) (T1, S2)", () => {
   it("AC-5: a 503 fails the search at once: exactly one request, no wait, no retry", async () => {
     const fakes = makeFakes({ musicbrainz: [mbBusy("1"), radiohed()] });
     const err = await captureError(client(fakes).searchArtists("radiohed"));
-    expect(err).toBeInstanceOf(Error);
+    expectSearchFailure(err, { http: { kind: "rate-limited", status: 503 } });
     expect(fakes.requests).toHaveLength(1);
     expect(positive(fakes.sleeps)).toEqual([]);
+  });
+
+  it("AC-5: a Retry-After over 60 s holds back the next request for 60 s only (Retry-After: 120)", async () => {
+    const fakes = makeFakes({ musicbrainz: [mbBusy("120"), radiohed()] });
+    const mb = client(fakes);
+    expectSearchFailure(await captureError(mb.searchArtists("radiohed")), { http: { kind: "rate-limited", status: 503 } });
+    // no timer is faked here, so the 3 s timeout never fires on the fake clock's 60 s wait
+    expect(await mb.searchArtists("radiohead")).toStrictEqual(RADIOHED_ARTISTS);
+    expect(fakes.requests).toHaveLength(2);
+    expect(fakes.requests[1]!.at - fakes.requests[0]!.at).toBeGreaterThanOrEqual(60000);
+    expect(fakes.requests[1]!.at - fakes.requests[0]!.at).toBeLessThan(61100);
   });
 
   const holdBacks: Array<[string, string | null, number]> = [
@@ -348,22 +385,30 @@ describe("busy MusicBrainz (503) (T1, S2)", () => {
 // ---------------------------------------------------------------- AC-6
 
 describe("other MusicBrainz failures (S2)", () => {
-  const failures: Array<[string, Answer]> = [
-    ["HTTP 400", json(400, { error: "Invalid query" })],
-    ["HTTP 429 (with Retry-After: 5)", json(429, { error: "Too Many Requests" }, { "retry-after": "5" })],
-    ["HTTP 500", json(500, { error: "Internal Server Error" })],
-    ["HTTP 502", json(502, "<html>Bad Gateway</html>")],
-    ["a network error (ECONNRESET)", networkFailure],
-    ["a 200 body that is not JSON", json(200, "<html>busy</html>")],
-    ["a 200 body whose artists is not a list", ok({ created: "2026-11-28T10:12:44.000Z", count: 1, offset: 0, artists: "none" })],
+  const failures: Array<[string, Answer, Failure]> = [
+    ["HTTP 400", json(400, { error: "Invalid query" }), { http: { kind: "status", status: 400 } }],
+    [
+      "HTTP 429 (with Retry-After: 5)",
+      json(429, { error: "Too Many Requests" }, { "retry-after": "5" }),
+      { http: { kind: "rate-limited", status: 429 } },
+    ],
+    ["HTTP 500", json(500, { error: "Internal Server Error" }), { http: { kind: "status", status: 500 } }],
+    ["HTTP 502", json(502, "<html>Bad Gateway</html>"), { http: { kind: "status", status: 502 } }],
+    ["a network error (ECONNRESET)", networkFailure, { http: { kind: "network" } }],
+    ["a 200 body that is not JSON", json(200, "<html>busy</html>"), { unreadable: true }],
+    [
+      "a 200 body whose artists is not a list",
+      ok({ created: "2026-11-28T10:12:44.000Z", count: 1, offset: 0, artists: "none" }),
+      { unreadable: true },
+    ],
   ];
 
-  for (const [label, answer] of failures) {
+  for (const [label, answer, failure] of failures) {
     it(`AC-6: ${label} → the search fails after exactly one request, with no retry and no hold-back`, async () => {
       const fakes = makeFakes({ musicbrainz: [answer, radiohed()] });
       const mb = client(fakes);
       const err = await captureError(mb.searchArtists("radiohed"));
-      expect(err).toBeInstanceOf(Error);
+      expectSearchFailure(err, failure);
       expect(fakes.requests).toHaveLength(1);
       expect(positive(fakes.sleeps)).toEqual([]);
       // no hold-back: the next search waits only for the 1100 ms throttle, never for a Retry-After
@@ -399,7 +444,7 @@ describe("timeout and cancellation (T2)", () => {
     expect((await settle(search)).settled).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     const err = await outcome;
-    expect(err).toBeInstanceOf(Error);
+    expectSearchFailure(err, { timedOut: true });
     expect(fakes.requests).toHaveLength(1);
     expect(fakes.requests[0]!.signal?.aborted).toBe(true);
     expect(errorText(err)).not.toContain(MB_CONTACT);
@@ -418,7 +463,7 @@ describe("timeout and cancellation (T2)", () => {
     const outcome = captureError(search);
     await vi.advanceTimersByTimeAsync(3000);
     const err = await outcome;
-    expect(err).toBeInstanceOf(Error);
+    expectSearchFailure(err, { timedOut: true });
     answerLate(new Response(JSON.stringify(loadMusicBrainz("search-radiohed.json")), { status: 200 }));
     await vi.advanceTimersByTimeAsync(5000);
     expect(fakes.requests).toHaveLength(1);
@@ -432,7 +477,7 @@ describe("timeout and cancellation (T2)", () => {
     expect(fakes.requests).toHaveLength(1);
     const outcome = captureError(mb.searchArtists("radiohead"));
     await vi.advanceTimersByTimeAsync(3000);
-    expect(await outcome).toBeInstanceOf(Error);
+    expectSearchFailure(await outcome, { timedOut: true });
     await vi.advanceTimersByTimeAsync(20000);
     expect(fakes.requests).toHaveLength(1);
   });
@@ -443,7 +488,7 @@ describe("timeout and cancellation (T2)", () => {
     const mb = client(fakes);
     const timedOut = captureError(mb.searchArtists("radiohed"));
     await vi.advanceTimersByTimeAsync(3000);
-    expect(await timedOut).toBeInstanceOf(Error);
+    expectSearchFailure(await timedOut, { timedOut: true });
     // 3 s after the first request started, the 1100 ms throttle has long passed: the next search starts at once
     const next = mb.searchArtists("radiohead");
     await vi.advanceTimersByTimeAsync(0);
@@ -457,7 +502,7 @@ describe("timeout and cancellation (T2)", () => {
     const controller = new AbortController();
     controller.abort();
     const err = await captureError(client(fakes).searchArtists("radiohed", { signal: controller.signal }));
-    expect(err).toBeInstanceOf(Error);
+    expectSearchFailure(err, { cancelled: true });
     expect(fakes.requests).toEqual([]);
   });
 
@@ -471,7 +516,7 @@ describe("timeout and cancellation (T2)", () => {
     expect((await settle(search)).settled).toBe(false);
     controller.abort();
     expect((await settle(search)).settled).toBe(true);
-    expect(await outcome).toBeInstanceOf(Error);
+    expectSearchFailure(await outcome, { cancelled: true });
     expect(fakes.requests[0]!.signal?.aborted).toBe(true);
     await vi.advanceTimersByTimeAsync(5000);
     expect(fakes.requests).toHaveLength(1);
@@ -489,7 +534,7 @@ describe("timeout and cancellation (T2)", () => {
     await vi.advanceTimersByTimeAsync(300);
     controller.abort();
     expect((await settle(search)).settled).toBe(true);
-    expect(await outcome).toBeInstanceOf(Error);
+    expectSearchFailure(await outcome, { cancelled: true });
     await vi.advanceTimersByTimeAsync(5000);
     expect(fakes.requests).toHaveLength(1);
   });

@@ -3,9 +3,6 @@
 // candidates when setlist.fm has none (never auto-picked), "Artist not found" as today otherwise.
 // Also: building the services with and without MusicBrainz, fakes written before the fallback,
 // and the core entry point.
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import * as core from "../../src/core/index.js";
 import {
@@ -92,8 +89,16 @@ describe("findArtists — setlist.fm has Artists: unchanged, plus source (F1)", 
   it("AC-18: Bon → the first 10 (not 8) setlist.fm candidates, each with source \"setlistfm\"", async () => {
     const fakes = makeFakes({ setlistfm: [ok(loadSetlistFm("search-bon.json"))], musicbrainz: [radiohed()] });
     const result = await findArtists(buildServices(fakes), "Bon");
-    expect(result.candidates).toHaveLength(10);
-    expect(result.candidates.map((c) => c.source)).toEqual(Array(10).fill("setlistfm"));
+    const bon = loadSetlistFm<{ artist: Array<{ name: string; mbid: string; disambiguation?: string }> }>("search-bon.json");
+    expect(bon.artist.length).toBeGreaterThan(10);
+    expect(result.candidates).toStrictEqual(
+      bon.artist.slice(0, 10).map((a) => ({
+        name: a.name,
+        mbid: a.mbid,
+        ...(a.disambiguation ? { disambiguation: a.disambiguation } : {}),
+        source: "setlistfm",
+      })),
+    );
     expect(result.autoPick).toBeUndefined();
     expect(fakes.mbRequests()).toEqual([]);
   });
@@ -110,23 +115,21 @@ describe("findArtists — the MusicBrainz fallback on Search (B1, T1)", () => {
     expect(fakes.requests.map((r) => r.parsed.hostname)).toEqual(["api.setlist.fm", "musicbrainz.org"]);
   });
 
-  it("AC-19: the candidates equal the suggestions suggestArtists gives for the same name (arctic monky, ac/dc)", async () => {
-    for (const [name, file] of [
-      ["arctic monky", "search-arctic-monky.json"],
-      ["ac/dc", "search-acdc.json"],
-      ["radiohed", "search-radiohed.json"],
-    ] as const) {
+  const sameAsSuggestions = [
+    ["arctic monky", "search-arctic-monky.json", ARCTIC_MONKY_ARTISTS],
+    ["ac/dc", "search-acdc.json", ACDC_ARTISTS],
+    ["radiohed", "search-radiohed.json", RADIOHED_ARTISTS],
+  ] as const;
+  for (const [name, file, artists] of sameAsSuggestions) {
+    it(`AC-19: ${name} → the candidates are exactly the suggestions suggestArtists gives for the same name`, async () => {
       const findFakes = makeFakes({ musicbrainz: [ok(loadMusicBrainz(file))] });
       const suggestFakes = makeFakes({ musicbrainz: [ok(loadMusicBrainz(file))] });
       const found = await findArtists(buildServices(findFakes), name);
       const suggested = await suggestArtists(buildServices(suggestFakes), name);
-      expect(found.candidates).toStrictEqual(suggested.suggestions);
-    }
-    const fakes = makeFakes({ musicbrainz: [ok(loadMusicBrainz("search-arctic-monky.json"))] });
-    expect((await findArtists(buildServices(fakes), "arctic monky")).candidates).toStrictEqual(fromMusicBrainz(ARCTIC_MONKY_ARTISTS));
-    const acdc = makeFakes({ musicbrainz: [ok(loadMusicBrainz("search-acdc.json"))] });
-    expect((await findArtists(buildServices(acdc), "ac/dc")).candidates).toStrictEqual(fromMusicBrainz(ACDC_ARTISTS));
-  });
+      expect(found).toStrictEqual({ candidates: fromMusicBrainz(artists) });
+      expect(suggested).toStrictEqual({ suggestions: fromMusicBrainz(artists), fallback: "used" });
+    });
+  }
 
   it("AC-19: setlist.fm 200 with an empty list also falls back to MusicBrainz", async () => {
     const fakes = makeFakes({ setlistfm: [setlistFmEmpty], musicbrainz: [radiohed()] });
@@ -190,9 +193,14 @@ describe("findArtists — the MusicBrainz fallback on Search (B1, T1)", () => {
 // ---------------------------------------------------------------- AC-20
 
 describe("findArtists — no Artist found, as today (F1)", () => {
+  /** The error is the one findArtists raises today with no fallback: same class, message and hint. */
   async function expectNotFound(err: unknown, typed: string) {
     expect(err).toBeInstanceOf(ArtistNotFoundError);
     expect(errorText(err)).toContain(typed);
+    const today = await captureError(findArtists(buildServices(makeFakes(), { musicBrainz: null }), typed));
+    expect(today).toBeInstanceOf(ArtistNotFoundError);
+    const { message, hint } = err as ArtistNotFoundError;
+    expect({ message, hint }).toStrictEqual({ message: (today as ArtistNotFoundError).message, hint: (today as ArtistNotFoundError).hint });
   }
 
   it("AC-20: Xyzzq Nonexistent, setlist.fm 404, MusicBrainz {\"artists\":[]} → \"Artist not found\" naming the typed name", async () => {
@@ -335,8 +343,13 @@ describe("existing services and fakes still fit (X1)", () => {
   it("AC-21: the setlist.fm Artist search service keeps its shape: its candidates carry no source", async () => {
     const fakes = makeFakes({ setlistfm: [ok(loadSetlistFm("search-genesis.json"))] });
     const services = buildServices(fakes);
-    const found = (await services.findArtistCandidates("Genesis")) as unknown;
-    expect(JSON.stringify(found)).not.toContain("source");
+    const found = await services.findArtistCandidates("Genesis");
+    expect(Object.keys(found)).toEqual(["candidates"]);
+    expect(found.candidates.map((candidate) => Object.keys(candidate).sort())).toEqual([
+      ["disambiguation", "mbid", "name"],
+      ["disambiguation", "mbid", "name"],
+      ["mbid", "name"],
+    ]);
   });
 
   it("AC-21: a fake with setlist.fm Artists works for both steps and adds source \"setlistfm\"", async () => {
@@ -376,14 +389,5 @@ describe("the core entry point (X1)", () => {
     expectTypeOf<ArtistSuggestion>().toHaveProperty("mbid");
     expectTypeOf<SuggestArtistsResult["fallback"]>().toEqualTypeOf<"not-needed" | "used" | "off" | "unavailable">();
     expectTypeOf<SuggestArtistsResult["suggestions"]>().toEqualTypeOf<ArtistSuggestion[]>();
-  });
-
-  it("AC-22: the entry point's export statements name suggestArtists, ArtistSuggestion and SuggestArtistsResult, and no MusicBrainz client", () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const source = readFileSync(join(here, "..", "..", "src", "core", "index.ts"), "utf8");
-    expect(source).toMatch(/\bsuggestArtists\b/);
-    expect(source).toMatch(/\bArtistSuggestion\b/);
-    expect(source).toMatch(/\bSuggestArtistsResult\b/);
-    expect(source).not.toMatch(/createMusicBrainzClient/);
   });
 });

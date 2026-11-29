@@ -15,12 +15,11 @@ const busy = (retryAfter: string | null, advance?: number): Answer => ({
   ...(advance === undefined ? {} : { advance }),
 });
 
-/** The busy option is named `busyStatuses` (like `passThroughStatuses`): the statuses that mean "busy". */
-function setup(policy: Partial<RequestPolicy> & { busyStatuses?: number[] }, answers: Answer[]) {
+function setup(policy: Partial<RequestPolicy>, answers: Answer[]) {
   const clock = fakeClock();
   const { fetch, calls } = scriptedFetch(answers, clock);
   const request = createRequester(
-    { name: "MusicBrainz", maxAttempts: 1, ...policy } as RequestPolicy,
+    { name: "MusicBrainz", maxAttempts: 1, ...policy },
     { fetch, sleep: clock.sleep, now: clock.now },
   );
   return { request, calls, clock };
@@ -138,11 +137,12 @@ describe("createRequester — a busy status (T1)", () => {
         headers: { "Content-Type": "application/json", "retry-after": retryAfter },
       });
     const request = createRequester(
-      { name: "MusicBrainz", maxAttempts: 1, minIntervalMs: 1100, busyStatuses: [503] } as RequestPolicy,
+      { name: "MusicBrainz", maxAttempts: 1, minIntervalMs: 1100, busyStatuses: [503] },
       { fetch, sleep: clock.sleep, now: clock.now },
     );
     const settle = async (count: number) => {
-      for (let i = 0; i < 50 && calls.length < count; i++) await new Promise((r) => setTimeout(r, 0));
+      // the requester's waits are on the fake clock, so a few real event-loop turns let both requests reach fetch
+      for (let i = 0; i < 50 && calls.length < count; i++) await new Promise<void>((r) => setImmediate(r));
     };
 
     const first = captureError(() => request(MB_URL));

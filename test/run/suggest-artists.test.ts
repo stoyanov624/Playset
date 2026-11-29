@@ -32,6 +32,7 @@ import {
   mbBody,
   mbBusy,
   mbOkResponse,
+  musicBrainzSearch,
   networkFailure,
   ok,
   setlistFmEmpty,
@@ -579,8 +580,8 @@ describe("one MusicBrainz throttle and hold-back per services object (T1)", () =
   it("AC-4: setlist.fm requests never wait for MusicBrainz's throttle (setlist.fm spaced by its own 500 ms only)", async () => {
     const fakes = makeFakes({ musicbrainz: [radiohed(), radiohed()] });
     const services = buildServices(fakes);
-    await services.searchMusicBrainzArtists!("radiohed");
-    await services.searchMusicBrainzArtists!("radiohead");
+    await musicBrainzSearch(services)("radiohed");
+    await musicBrainzSearch(services)("radiohead");
     const afterMusicBrainz = fakes.now();
     const sleptBefore = fakes.sleeps.reduce((a, b) => a + b, 0);
     fakes.enqueueSetlistFm(ok(loadSetlistFm("search-genesis.json")));
@@ -594,7 +595,7 @@ describe("one MusicBrainz throttle and hold-back per services object (T1)", () =
     const fakes = makeFakes({ setlistfm: [ok(loadSetlistFm("search-genesis.json"))], musicbrainz: [radiohed()] });
     const services = buildServices(fakes);
     await services.findArtistCandidates("Genesis");
-    await services.searchMusicBrainzArtists!("radiohed");
+    await musicBrainzSearch(services)("radiohed");
     expect(fakes.mbRequests()[0]!.at).toBe(T0);
     expect(positive(fakes.sleeps)).toEqual([]);
   });
@@ -615,12 +616,25 @@ describe("one MusicBrainz throttle and hold-back per services object (T1)", () =
     });
   }
 
-  it("AC-10: two services objects have separate throttles (each first MusicBrainz request starts at once)", async () => {
-    const fakesA = makeFakes({ musicbrainz: [radiohed()] });
-    const fakesB = makeFakes({ musicbrainz: [radiohed()] });
-    await suggestArtists(buildServices(fakesA), "radiohed");
-    await suggestArtists(buildServices(fakesB), "radiohed");
-    expect(fakesA.mbRequests()[0]!.at).toBe(T0);
-    expect(fakesB.mbRequests()[0]!.at).toBe(T0);
+  it("AC-10: two services objects over one fetch and clock have separate throttles (the second's first request is not delayed)", async () => {
+    const fakes = makeFakes({ musicbrainz: [radiohed(), radiohed()] });
+    const servicesA = buildServices(fakes);
+    const servicesB = buildServices(fakes);
+    await musicBrainzSearch(servicesA)("radiohed");
+    await musicBrainzSearch(servicesB)("radiohed");
+    expect(fakes.mbRequests().map((r) => r.at - T0)).toEqual([0, 0]);
+    expect(positive(fakes.sleeps)).toEqual([]);
+  });
+
+  it("AC-10: a busy answer to one services object does not hold back another's request over the same fetch and clock", async () => {
+    const fakes = makeFakes({ musicbrainz: [mbBusy("10"), radiohed()] });
+    const servicesA = buildServices(fakes);
+    const servicesB = buildServices(fakes);
+    expect(await suggestArtists(servicesA, "radiohed")).toStrictEqual({ suggestions: [], fallback: "unavailable" });
+    const busyAt = fakes.mbRequests()[0]!.at;
+    expect(await suggestArtists(servicesB, "radiohead")).toStrictEqual({ suggestions: RADIOHED_SUGGESTIONS, fallback: "used" });
+    // servicesB has its own throttles and hold-back, so nothing is waited for: its request starts with no time passed
+    expect(fakes.mbRequests()[1]!.at).toBe(busyAt);
+    expect(positive(fakes.sleeps)).toEqual([]);
   });
 });

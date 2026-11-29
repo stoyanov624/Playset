@@ -51,12 +51,12 @@ export const ACDC_ARTISTS = [
 const here = dirname(fileURLToPath(import.meta.url));
 
 /** Fresh copy of a recorded MusicBrainz body under test/musicbrainz/fixtures/. */
-export function loadMusicBrainz<T = any>(file: string): T {
+export function loadMusicBrainz<T = unknown>(file: string): T {
   return JSON.parse(readFileSync(join(here, file), "utf8")) as T;
 }
 
 /** Fresh copy of a setlist.fm fixture under test/setlistfm/fixtures/. */
-export function loadSetlistFm<T = any>(file: string): T {
+export function loadSetlistFm<T = unknown>(file: string): T {
   return JSON.parse(readFileSync(join(here, "..", "..", "setlistfm", "fixtures", file), "utf8")) as T;
 }
 
@@ -232,6 +232,13 @@ export function buildServices(
 
 // ---------------------------------------------------------------- helpers
 
+/** The services' MusicBrainz Artist search member, failing the test when the services have none. */
+export function musicBrainzSearch(services: ReturnType<typeof buildServices>) {
+  const search = services.searchMusicBrainzArtists;
+  if (typeof search !== "function") throw new Error("the services have no MusicBrainz Artist search");
+  return search;
+}
+
 export async function captureError(promise: Promise<unknown>): Promise<unknown> {
   try {
     await promise;
@@ -260,7 +267,11 @@ export function errorText(err: unknown): string {
 /** The decoded `query` value of a MusicBrainz request. */
 export const decodedQuery = (request: RecordedRequest) => request.parsed.searchParams.get("query");
 
-/** Lets pending promise callbacks run (a few macrotask turns, real or faked). */
+/**
+ * Whether the promise has settled once pending work has had its chance: a few real `setImmediate` turns,
+ * which Vitest's fake timers here (setTimeout, clearTimeout, Date only) leave untouched, so every microtask
+ * and already-due callback has run, but no faked timer moves.
+ */
 export async function settle(promise: Promise<unknown>): Promise<{ settled: boolean }> {
   let settled = false;
   promise.then(
@@ -271,6 +282,6 @@ export async function settle(promise: Promise<unknown>): Promise<{ settled: bool
       settled = true;
     },
   );
-  for (let i = 0; i < 20; i++) await Promise.resolve();
+  for (let i = 0; i < 5; i++) await new Promise<void>((resolve) => setImmediate(resolve));
   return { settled };
 }
