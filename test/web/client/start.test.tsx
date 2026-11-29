@@ -59,7 +59,7 @@ describe("Start screen", () => {
     expect(link.closest("form")?.contains(openButton)).toBe(true);
   });
 
-  it("AC-6: typing in the Artist input sends no request", async () => {
+  it("AC-6: typing in the Artist input never searches or leaves the Start screen", async () => {
     const api = fakeApi();
     const { user } = openApp(api, "/");
     await user.type(artistInput(), "arctic monkeys");

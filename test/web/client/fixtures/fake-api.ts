@@ -16,6 +16,9 @@ function unexpected(name: string) {
 export function fakeApi(answers: Partial<PlaysetApi> = {}): FakeApi {
   return {
     searchArtists: vi.fn<PlaysetApi["searchArtists"]>(answers.searchArtists ?? unexpected("searchArtists")),
+    // Not given an answer it rejects too; the Artist field treats that as a silent failure, so tests
+    // that type and search need no answer for it.
+    suggestArtists: vi.fn<PlaysetApi["suggestArtists"]>(answers.suggestArtists ?? unexpected("suggestArtists")),
     getArtistSetlists: vi.fn<PlaysetApi["getArtistSetlists"]>(
       answers.getArtistSetlists ?? unexpected("getArtistSetlists"),
     ),
