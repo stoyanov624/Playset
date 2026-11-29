@@ -17,13 +17,13 @@ export function changed(base: unknown, edit: (draft: any) => void): unknown {
   return draft;
 }
 
-/** X3: the Genesis Artist search answer (the core's search fixture F1). */
+/** X3: the Genesis Artist search answer (the core's search fixture F1); every candidate is setlist.fm's. */
 export function genesisSearchAnswer() {
   return {
     artists: [
-      { name: "Genesis", mbid: "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e", disambiguation: "English rock band" },
-      { name: "Genesis", mbid: "2f4b1c6e-0d3a-4e5b-8c7d-9e0f1a2b3c4d", disambiguation: "US psychedelic rock band" },
-      { name: "Genesis Owusu", mbid: "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d" },
+      { name: "Genesis", mbid: "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e", disambiguation: "English rock band", source: "setlistfm" },
+      { name: "Genesis", mbid: "2f4b1c6e-0d3a-4e5b-8c7d-9e0f1a2b3c4d", disambiguation: "US psychedelic rock band", source: "setlistfm" },
+      { name: "Genesis Owusu", mbid: "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d", source: "setlistfm" },
     ],
   };
 }

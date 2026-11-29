@@ -98,7 +98,9 @@ describe("inferred types", () => {
     expectTypeOf<ApiError["code"]>().toEqualTypeOf<ErrorCode>();
     expectTypeOf<PreviewEventName>().toEqualTypeOf<"progress" | "preview" | "error">();
     expectTypeOf<(typeof PREVIEW_EVENTS)[keyof typeof PREVIEW_EVENTS]>().toEqualTypeOf<PreviewEventName>();
-    expectTypeOf<ConfigItem>().toEqualTypeOf<"setlist.fm API key" | "Spotify client id" | "Host Account id" | "Cookie secret">();
+    expectTypeOf<ConfigItem>().toEqualTypeOf<
+      "setlist.fm API key" | "Spotify client id" | "Host Account id" | "Cookie secret" | "MusicBrainz contact"
+    >();
     expectTypeOf<(typeof CONFIG_ITEMS)[number]>().toEqualTypeOf<ConfigItem>();
     expectTypeOf<AdminStatusResponse["config"][number]["name"]>().toEqualTypeOf<ConfigItem>();
     expectTypeOf<AdminPageQuery["login"]>().toEqualTypeOf<ErrorCode | undefined>();
@@ -168,7 +170,9 @@ describe("inferred types", () => {
     expectTypeOf<ArtistCandidate>().not.toHaveProperty("autoPick");
     expectTypeOf<ArtistsResponse>().not.toHaveProperty("autoPick");
     expectTypeOf<Exclude<ArtistCandidate["disambiguation"], undefined>>().toEqualTypeOf<string>();
-    expectTypeOf<{ name: string; mbid: string }>().toExtend<ArtistCandidate>();
+    // A candidate without its source is no longer a candidate.
+    expectTypeOf<{ name: string; mbid: string }>().not.toExtend<ArtistCandidate>();
+    expectTypeOf<{ name: string; mbid: string; source: "setlistfm" }>().toExtend<ArtistCandidate>();
     expectTypeOf<Match>().not.toHaveProperty("uri");
     expectTypeOf<Match>().not.toHaveProperty("id");
     expectTypeOf<Miss>().not.toHaveProperty("queries");
@@ -193,7 +197,12 @@ describe("inferred types", () => {
       setlistNote?: string | undefined;
     }>();
     expectTypeOf<Show>().toEqualTypeOf<{ artist: string; date: string; venue: string; city: string; url: string }>();
-    expectTypeOf<ArtistCandidate>().toEqualTypeOf<{ name: string; mbid: string; disambiguation?: string | undefined }>();
+    expectTypeOf<ArtistCandidate>().toEqualTypeOf<{
+      name: string;
+      mbid: string;
+      disambiguation?: string | undefined;
+      source: "setlistfm" | "musicbrainz";
+    }>();
     expectTypeOf<SetlistSummary>().toEqualTypeOf<{
       id: string;
       date: string;

@@ -62,8 +62,8 @@ describe.each([
     expect(search.status).toBe(200);
     expect(search.body).toStrictEqual({
       artists: [
-        { name: "Pearl Jam", mbid: PEARL_JAM_MBID },
-        { name: "Pearl Jam Tribute", mbid: "6c3b9f2e-1a4d-4e8b-9f0a-2b3c4d5e6f70" },
+        { name: "Pearl Jam", mbid: PEARL_JAM_MBID, source: "setlistfm" },
+        { name: "Pearl Jam Tribute", mbid: "6c3b9f2e-1a4d-4e8b-9f0a-2b3c4d5e6f70", source: "setlistfm" },
       ],
     });
     expect(h.setlistFmRequests()).toHaveLength(1);

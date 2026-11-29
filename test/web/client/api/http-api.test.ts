@@ -143,7 +143,9 @@ const TOO_MANY_SEARCHES = {
 describe("requests", () => {
   it("AC-47: search sends GET /api/artists with the name percent-encoded and returns the parsed answer", async () => {
     const answer = {
-      artists: [{ name: "Sigur Rós", mbid: "F6F2A6F3-0B3B-4C0E-8C7A-2D5E7F9A1B3C", disambiguation: "Icelandic post-rock band" }],
+      artists: [
+        { name: "Sigur Rós", mbid: "F6F2A6F3-0B3B-4C0E-8C7A-2D5E7F9A1B3C", disambiguation: "Icelandic post-rock band", source: "setlistfm" },
+      ],
     };
     const { fetch, sent } = fakeFetch(() => json(200, answer));
     const result = await createHttpApi({ fetch }).searchArtists("Sigur Rós");
@@ -153,7 +155,9 @@ describe("requests", () => {
     expect(sent[0]?.headers.get("Accept")).toBe("application/json");
     // Parsed by the contract: the mbid comes back lower-cased.
     expect(result).toEqual({
-      artists: [{ name: "Sigur Rós", mbid: "f6f2a6f3-0b3b-4c0e-8c7a-2d5e7f9a1b3c", disambiguation: "Icelandic post-rock band" }],
+      artists: [
+        { name: "Sigur Rós", mbid: "f6f2a6f3-0b3b-4c0e-8c7a-2d5e7f9a1b3c", disambiguation: "Icelandic post-rock band", source: "setlistfm" },
+      ],
     });
   });
 
@@ -552,3 +556,38 @@ function watchedStream(chunks: string[]) {
 function answering(response: Response): typeof fetch {
   return (async () => response) as typeof fetch;
 }
+
+// ---------------------------------------------------------------- Artist candidate source
+
+describe("Artist candidates with their source", () => {
+  const sigurRos = {
+    name: "Sigur Rós",
+    mbid: "F6F2A6F3-0B3B-4C0E-8C7A-2D5E7F9A1B3C",
+    disambiguation: "Icelandic post-rock band",
+    source: "setlistfm",
+  };
+
+  it("AC-13: a search answer with sources resolves exactly as the contract parses it, source included", async () => {
+    const { fetch, sent } = fakeFetch(() =>
+      json(200, {
+        artists: [sigurRos, { name: "Radiohead", mbid: "a74b1b7f-71a5-4011-9441-d0b5e4122711", source: "musicbrainz" }],
+      }),
+    );
+    const result = await createHttpApi({ fetch }).searchArtists("Sigur Rós");
+    expect(sent.map((request) => [request.method, request.path])).toEqual([["GET", "/api/artists?name=Sigur%20R%C3%B3s"]]);
+    expect(result).toStrictEqual({
+      artists: [
+        { name: "Sigur Rós", mbid: "f6f2a6f3-0b3b-4c0e-8c7a-2d5e7f9a1b3c", disambiguation: "Icelandic post-rock band", source: "setlistfm" },
+        { name: "Radiohead", mbid: "a74b1b7f-71a5-4011-9441-d0b5e4122711", source: "musicbrainz" },
+      ],
+    });
+  });
+
+  it.each([
+    ["no source", { name: sigurRos.name, mbid: sigurRos.mbid, disambiguation: sigurRos.disambiguation }],
+    ["source spotify", { ...sigurRos, source: "spotify" }],
+  ])("AC-13: a candidate with %s fails the search with the INTERNAL client error", async (_why, candidate) => {
+    const { fetch } = fakeFetch(() => json(200, { artists: [candidate] }));
+    expect(await apiError(createHttpApi({ fetch }).searchArtists("Sigur Rós"))).toEqual(DRIFTED);
+  });
+});

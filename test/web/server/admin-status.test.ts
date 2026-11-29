@@ -58,7 +58,9 @@ function days(today: string): string[] {
 
 const zeroDays = (today: string) => days(today).map((date) => ({ date, created: 0, updated: 0, opened: 0 }));
 
-const CONFIG = CONFIG_ITEMS.map((name) => ({ name, present: true }));
+// Every required setting is present; the optional MusicBrainz contact is not read yet, so it is
+// reported missing whatever the env holds.
+const CONFIG = CONFIG_ITEMS.map((name) => ({ name, present: name !== "MusicBrainz contact" }));
 
 async function x7Harness() {
   const hits = makeFakeHits();
@@ -178,7 +180,7 @@ describe("GET /api/admin/status (AC-22 to AC-25)", () => {
     expect(await a.events.readUsage("2026-11-28")).toStrictEqual(usageBefore);
   });
 
-  it("AC-22: config is the four contract labels in contract order, each present", async () => {
+  it("AC-22: config is the five contract labels in contract order, the four required ones present, MusicBrainz contact missing", async () => {
     const { a, admin } = await x7Harness();
     const res = await a.status(admin);
     expect(statusOf(res).config).toStrictEqual([
@@ -186,6 +188,7 @@ describe("GET /api/admin/status (AC-22 to AC-25)", () => {
       { name: "Spotify client id", present: true },
       { name: "Host Account id", present: true },
       { name: "Cookie secret", present: true },
+      { name: "MusicBrainz contact", present: false },
     ]);
   });
 
