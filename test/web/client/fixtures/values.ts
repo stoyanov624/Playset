@@ -43,9 +43,9 @@ export const NEW_SHARE_URL = "https://open.spotify.com/playlist/6QrStUvWxYzAbCdE
 export function arcticMonkeysCandidates(): ArtistsResponse {
   return artistsResponseSchema.parse({
     artists: [
-      { name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID, disambiguation: "English rock band from Sheffield" },
-      { name: "The Arctic Monkeys", mbid: "1c3a5e7f-2b4d-4f6a-8c0e-1a2b3c4d5e6f", disambiguation: "1960s cover act" },
-      { name: "Arctic Monkeys Tribute", mbid: "7d9e1f3a-5b7c-4d9e-a1f3-5b7c9d1e3f5a" },
+      { name: "Arctic Monkeys", mbid: ARCTIC_MONKEYS_MBID, disambiguation: "English rock band from Sheffield", source: "setlistfm" },
+      { name: "The Arctic Monkeys", mbid: "1c3a5e7f-2b4d-4f6a-8c0e-1a2b3c4d5e6f", disambiguation: "1960s cover act", source: "setlistfm" },
+      { name: "Arctic Monkeys Tribute", mbid: "7d9e1f3a-5b7c-4d9e-a1f3-5b7c9d1e3f5a", source: "setlistfm" },
     ],
   });
 }
@@ -53,12 +53,12 @@ export function arcticMonkeysCandidates(): ArtistsResponse {
 /** E2: exactly one candidate, still shown as a list. */
 export function fontainesCandidates(): ArtistsResponse {
   return artistsResponseSchema.parse({
-    artists: [{ name: "Fontaines D.C.", mbid: FONTAINES_MBID, disambiguation: "Irish post-punk band" }],
+    artists: [{ name: "Fontaines D.C.", mbid: FONTAINES_MBID, disambiguation: "Irish post-punk band", source: "setlistfm" }],
   });
 }
 
 export function pearlJamCandidates(): ArtistsResponse {
-  return artistsResponseSchema.parse({ artists: [{ name: "Pearl Jam", mbid: PEARL_JAM_MBID }] });
+  return artistsResponseSchema.parse({ artists: [{ name: "Pearl Jam", mbid: PEARL_JAM_MBID, source: "setlistfm" }] });
 }
 
 export function noCandidates(): ArtistsResponse {

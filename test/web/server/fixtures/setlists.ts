@@ -150,9 +150,9 @@ export function genesisSearchPayload() {
 
 export const genesisAnswer = () => ({
   artists: [
-    { name: "Genesis", mbid: "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e", disambiguation: "English rock band" },
-    { name: "Genesis", mbid: "2f4b1c6e-0d3a-4e5b-8c7d-9e0f1a2b3c4d", disambiguation: "US psychedelic rock band" },
-    { name: "Genesis Owusu", mbid: "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d" },
+    { name: "Genesis", mbid: "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e", disambiguation: "English rock band", source: "setlistfm" },
+    { name: "Genesis", mbid: "2f4b1c6e-0d3a-4e5b-8c7d-9e0f1a2b3c4d", disambiguation: "US psychedelic rock band", source: "setlistfm" },
+    { name: "Genesis Owusu", mbid: "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d", source: "setlistfm" },
   ],
 });
 
@@ -161,9 +161,9 @@ export const pearlJamSearchPayload = () => readSetlistFm("search-pearl-jam.json"
 
 export const arcticMonkeysAnswer = () => ({
   artists: [
-    { name: "Arctic Monkeys", mbid: "ada7a83c-e3e1-40f1-93f9-3e73dbfd2c7c" },
-    { name: "Arctic Monkeys Tribute", mbid: "5b0c1a4e-2f0e-4f1a-9a77-1d2b3c4d5e6f" },
-    { name: "The Arctic Monkeys Experience", mbid: "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f" },
+    { name: "Arctic Monkeys", mbid: "ada7a83c-e3e1-40f1-93f9-3e73dbfd2c7c", source: "setlistfm" },
+    { name: "Arctic Monkeys Tribute", mbid: "5b0c1a4e-2f0e-4f1a-9a77-1d2b3c4d5e6f", source: "setlistfm" },
+    { name: "The Arctic Monkeys Experience", mbid: "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f", source: "setlistfm" },
   ],
 });
 

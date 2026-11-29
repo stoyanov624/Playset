@@ -2,7 +2,7 @@
 // describe (Spotify URIs, Miss queries, record ids, versions on summaries) ever reaches a Visitor.
 // Every answer is checked against its contract schema before it is sent.
 import type {
-  ArtistCandidates,
+  ArtistSuggestion,
   IncompleteStatus as CoreIncompleteStatus,
   MatchPreview,
   NotAdded as CoreNotAdded,
@@ -46,12 +46,14 @@ export function checked<T>(schema: Schema<T>, what: string, value: unknown): T {
 const optional = <K extends string, V>(key: K, value: V | undefined): Partial<Record<K, V>> =>
   value === undefined ? {} : ({ [key]: value } as Record<K, V>);
 
-export function artistsResponseOf({ candidates }: ArtistCandidates): ArtistsResponse {
+/** Each candidate keeps the source the core found it in (setlist.fm or the MusicBrainz fallback). */
+export function artistsResponseOf({ candidates }: { candidates: readonly ArtistSuggestion[] }): ArtistsResponse {
   return {
-    artists: candidates.map(({ name, mbid, disambiguation }) => ({
+    artists: candidates.map(({ name, mbid, disambiguation, source }) => ({
       name,
       mbid,
       ...optional("disambiguation", disambiguation),
+      source,
     })),
   };
 }

@@ -37,7 +37,7 @@ describe("Artist search answer", () => {
   });
 
   it("AC-5: 10 candidates parse, 11 are rejected", () => {
-    const candidate = { name: "Genesis Owusu", mbid: "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d" };
+    const candidate = { name: "Genesis Owusu", mbid: "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d", source: "setlistfm" };
     expect(artistsResponseSchema.safeParse({ artists: Array.from({ length: 10 }, () => candidate) }).success).toBe(true);
     expect(artistsResponseSchema.safeParse({ artists: Array.from({ length: 11 }, () => candidate) }).success).toBe(false);
   });
@@ -56,15 +56,23 @@ describe("Artist search answer", () => {
   it("AC-5: a candidate's mbid in upper case parses to lower case, as the path mbid does (answers are silent on case; current behaviour pinned)", () => {
     const upper = changed(genesisSearchAnswer(), (d) => { d.artists[0].mbid = "8E3FCD7D-BDA1-4CA0-B987-B8528D2EE74E"; });
     expect(artistsResponseSchema.parse(upper)).toEqual(genesisSearchAnswer());
-    expect(artistCandidateSchema.parse({ name: "Genesis", mbid: "8E3FCD7D-BDA1-4CA0-B987-B8528D2EE74E" })).toEqual({
+    expect(
+      artistCandidateSchema.parse({ name: "Genesis", mbid: "8E3FCD7D-BDA1-4CA0-B987-B8528D2EE74E", source: "setlistfm" }),
+    ).toEqual({
       name: "Genesis",
       mbid: "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      source: "setlistfm",
     });
   });
 
   it("AC-5: a single candidate needs a non-empty name and an mbid", () => {
-    const candidate = { name: "Genesis", mbid: "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e", disambiguation: "English rock band" };
+    const candidate = {
+      name: "Genesis",
+      mbid: "8e3fcd7d-bda1-4ca0-b987-b8528d2ee74e",
+      disambiguation: "English rock band",
+      source: "setlistfm",
+    };
     expect(artistCandidateSchema.parse(candidate)).toEqual(candidate);
-    expect(artistCandidateSchema.safeParse({ name: "Genesis" }).success).toBe(false);
+    expect(artistCandidateSchema.safeParse({ name: "Genesis", source: "setlistfm" }).success).toBe(false);
   });
 });
