@@ -52,7 +52,7 @@ Everything of PRDs 0016 and 0017 stays. `createApp` takes no new dep: the sugges
 | Name (server module's entry point) | What it is |
 |---|---|
 | `readWebConfig(env)` | gains two settings (AC-1, AC-2). Its result gains `suggestLimit` (always) and `musicBrainzContact` (only when set; no key otherwise). |
-| `musicBrainzOptions(config)` (new) | `{ contact, appVersion }` when the config has a MusicBrainz contact, `appVersion` being the `version` of Playset's `package.json`; `undefined` otherwise. The entry file passes it as `musicBrainz` to `createRunServices`, and leaves `musicBrainz` out when it is `undefined`. |
+| `musicBrainzOptions(config, logger)` (new) | `{ contact, appVersion }` when the config has a MusicBrainz contact (otherwise `undefined`, after logging the "fallback off" line), `appVersion` being the `version` of Playset's `package.json`; `undefined` otherwise. The entry file passes it as `musicBrainz` to `createRunServices`, and leaves `musicBrainz` out when it is `undefined`. |
 
 Tests that need MusicBrainz build the core's real services with `musicBrainz: { contact: "https://example.org/playset", appVersion: "0.1.0" }` over the routed fake fetch, which then also answers `https://musicbrainz.org/ws/2/artist` (an optional harness setting; every existing harness default is unchanged).
 
@@ -75,8 +75,8 @@ Unless an AC says otherwise: "answers E-n" means the status, exact error body an
 
 - **AC-1** — *Suggestions limit.* Given an env object, when the config is read, then `PLAYSET_SUGGEST_LIMIT` gives `suggestLimit`: default 300 when missing, empty or whitespace-only; otherwise the trimmed value must be a whole number ≥ 1 of digits only. An invalid value adds `PLAYSET_SUGGEST_LIMIT must be a whole number of 1 or more.` to the `WebConfigError` message, placed after every sentence of PRD 0016's table (so after `PLAYSET_TRUST_PROXY`). The message never contains the value.
 - **AC-2** — *MusicBrainz contact.* Given an env object, when the config is read, then `PLAYSET_MUSICBRAINZ_CONTACT` is trimmed. Missing, empty or whitespace-only: the config has no `musicBrainzContact` key and no problem is reported. Otherwise it is accepted as `musicBrainzContact` when it has at most 200 characters, no whitespace, no `(` or `)`, and is either an email address (exactly one `@`, at least one character before it, and after it a domain with at least one `.` that neither starts nor ends the domain) or an `https://` link with a non-empty host. Anything else adds `PLAYSET_MUSICBRAINZ_CONTACT must be an email address or an https:// link.` to the message, after the `PLAYSET_SUGGEST_LIMIT` sentence. The message never contains the value. Given the entry file meets this error, it logs the message and exits with code 1 without listening (PRD 0016 AC-2).
-- **AC-3** — *Fallback off is said at startup.* Given a config without a MusicBrainz contact, when the app is built, then `logger.info` is called once with exactly `The MusicBrainz fallback is off: PLAYSET_MUSICBRAINZ_CONTACT is not set.` Given a config with one, then no such line is logged, and no log line holds the contact.
-- **AC-4** — *Services get the contact only when set.* Given a config with a MusicBrainz contact C, when `musicBrainzOptions(config)` is called, then it gives exactly `{ contact: C, appVersion: V }` with V the `version` field of Playset's `package.json`. Given a config without one, it gives `undefined`.
+- **AC-3** — *Fallback off is said at startup.* Given a config without a MusicBrainz contact, when `musicBrainzOptions(config, logger)` is called (the entry file calls it once at startup), then `logger.info` is called once with exactly `The MusicBrainz fallback is off: PLAYSET_MUSICBRAINZ_CONTACT is not set.` Given a config with one, then no such line is logged, and no log line holds the contact. Building the app (`createApp`) never logs this line.
+- **AC-4** — *Services get the contact only when set.* Given a config with a MusicBrainz contact C, when `musicBrainzOptions(config, logger)` is called, then it gives exactly `{ contact: C, appVersion: V }` with V the `version` field of Playset's `package.json`. Given a config without one, it gives `undefined`.
 
 ### Admin status
 
@@ -151,8 +151,8 @@ With `PLAYSET_TRUST_PROXY=yes`, `PLAYSET_SUGGEST_LIMIT=0` and `PLAYSET_MUSICBRAI
 
 ### C2 — Startup line and services options (AC-3, AC-4)
 
-- Config without contact → building the app logs `logger.info("The MusicBrainz fallback is off: PLAYSET_MUSICBRAINZ_CONTACT is not set.")` once; `musicBrainzOptions(config)` → `undefined`.
-- Config with `ops@example.org` → no such line; no log line contains `ops@example.org`; `musicBrainzOptions(config)` → `{ contact: "ops@example.org", appVersion: <package.json "version">, e.g. "0.1.0" }`.
+- Config without contact → `musicBrainzOptions(config, logger)` logs `logger.info("The MusicBrainz fallback is off: PLAYSET_MUSICBRAINZ_CONTACT is not set.")` once and gives `undefined`; `createApp` logs no such line.
+- Config with `ops@example.org` → no such line; no log line contains `ops@example.org`; `musicBrainzOptions(config, logger)` → `{ contact: "ops@example.org", appVersion: <package.json "version">, e.g. "0.1.0" }`.
 
 ### C3 — Admin status (AC-5)
 
@@ -342,7 +342,7 @@ Every earlier PRD was checked. Those not listed are unchanged.
   - **AC-10, AC-11** (Search): the rules hold; candidates may now come from MusicBrainz with `source: "musicbrainz"` (AC-20 here). "Artist not found" → `{ "artists": [] }` unchanged.
   - **AC-12** (Setlist page): unchanged; AC-22 here pins the MusicBrainz-only Artist case.
   - **AC-32** (rate-limit hit counter): Playset limits now also include E-29.
-  - **Entry file:** builds the core services with `musicBrainz` from `musicBrainzOptions(config)` when set (AC-4 here).
+  - **Entry file:** builds the core services with `musicBrainz` from `musicBrainzOptions(config, logger)` when set (AC-4 here).
   - Decision 1 ("admin status `present` is always true"): no longer holds for "MusicBrainz contact" (already noted by PRD 0022); now it reports the real presence.
 - **PRD 0017 — Web admin server:** **AC-22** (config entries) — "MusicBrainz contact" reports its real presence; superseded by AC-5 here. **AC-25** (`rateLimitHitsToday`) now also counts E-29 answers. Everything else unchanged.
 - **PRD 0018 — Web client:** behaviour unchanged; AC-6 (typing sends no request) holds until Slice 24. AC-11's "No Artist found" screen shows less often once the operator sets a contact (MusicBrainz candidates on Search), as PRD 0021 noted.
@@ -395,10 +395,10 @@ For the orchestrator (this Slice does not edit shared files):
 3. **Cache key normalisation** (trim, NFKC, lower case, collapse whitespace) is a server caching rule, not a domain rule: it only decides when two typed names may share an answer. The core still gets the Visitor's trimmed name.
 4. **LRU counts hits as use;** a hit doesn't refresh an entry's age, so an answer is never older than its lifetime.
 5. **Contact validation is strict** (email or `https://` link, ≤ 200 characters, no whitespace or parentheses) because it sits inside `( … )` in the User-Agent; `http://` and `mailto:` are refused so the operator gets one clear form.
-6. **The "fallback off" line is logged when the app is built** (like PRD 0016's missing-client warning), so tests check it through `createApp`; the entry file builds the app once at startup.
+6. **The "fallback off" line is logged by `musicBrainzOptions(config, logger)`**, which the entry file calls once at startup, not by `createApp`: existing tests build the app many times and count or scan its log lines, so a line from `createApp` would change them.
 7. **One warn line per unavailable core call,** without the typed name: the log stays free of Visitor input, and cache hits don't repeat it.
 8. **E-29's hint points to Search**, which isn't limited per address, so a Visitor over the limit can still find the Artist.
-9. **`musicBrainzOptions(config)` is named** so the entry file's wiring (contact only when set, version from `package.json`) is testable without starting the server.
+9. **`musicBrainzOptions(config, logger)` is named** so the entry file's wiring (contact only when set, version from `package.json`) is testable without starting the server.
 
 ## Open questions
 
