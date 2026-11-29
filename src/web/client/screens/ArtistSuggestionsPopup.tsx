@@ -1,6 +1,6 @@
 import type { ArtistSuggestion } from "../../shared/index.js";
 import { Spinner } from "../components/Spinner.js";
-import type { SuggestionsView } from "../hooks/useArtistSuggestions.js";
+import { suggestionId, type SuggestionsView } from "../hooks/useArtistSuggestions.js";
 import { MUSICBRAINZ_NOTE } from "../wording.js";
 import styles from "./ArtistSuggestionsPopup.module.css";
 
@@ -9,11 +9,6 @@ export interface ArtistSuggestionsPopupProps {
   listId: string;
   highlight: number | null;
   onPick: (artist: ArtistSuggestion) => void;
-}
-
-/** The id of option `index`, which the input's `aria-activedescendant` names when it is highlighted. */
-export function suggestionId(listId: string, index: number): string {
-  return `${listId}-${index}`;
 }
 
 /**

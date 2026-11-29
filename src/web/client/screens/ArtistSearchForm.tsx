@@ -5,10 +5,10 @@ import type { ArtistSuggestion } from "../../shared/index.js";
 import type { ApiCallError } from "../api/index.js";
 import { Button } from "../components/Button.js";
 import { describedByIds, FieldProblem } from "../components/FieldProblem.js";
-import { useArtistSuggestions } from "../hooks/useArtistSuggestions.js";
+import { suggestionId, useArtistSuggestions } from "../hooks/useArtistSuggestions.js";
 import { useFocusWhen } from "../hooks/useFocusWhen.js";
 import { pickedArtistState } from "../navigation-state.js";
-import { ArtistSuggestionsPopup, suggestionId } from "./ArtistSuggestionsPopup.js";
+import { ArtistSuggestionsPopup } from "./ArtistSuggestionsPopup.js";
 import styles from "./form.module.css";
 
 export interface ArtistSearchFormProps {

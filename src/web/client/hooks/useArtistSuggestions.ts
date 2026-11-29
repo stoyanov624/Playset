@@ -1,14 +1,13 @@
 // Artist suggestions for the Artist field: asked for once the Visitor stops typing, cancelled when
 // the text moves on, kept for the visit, and silent when they fail, so they never get in the way
 // of Search.
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { LIMITS, type ArtistSuggestion, type ArtistSuggestionsResponse } from "../../shared/index.js";
-import { ApiCallError } from "../api/index.js";
 import { isMusicBrainzAnswer } from "../artist-source.js";
-import { useAnnounce } from "../context/announcer.js";
-import { useApi } from "../context/api.js";
-import { counted } from "../format.js";
+import { useAnnouncedAnswer } from "./useAnnouncedAnswer.js";
+import { useHighlight } from "./useHighlight.js";
+import { useSettledText } from "./useSettledText.js";
+import { useSuggestionsAnswer } from "./useSuggestionsAnswer.js";
 
 /** What shows under the Artist input. */
 export type SuggestionsView =
@@ -20,25 +19,15 @@ export type SuggestionsView =
 const CLOSED: SuggestionsView = { kind: "closed" };
 const LOOKING: SuggestionsView = { kind: "looking" };
 
-/** A text the field asks about; each new one gets its own id so its answer is announced once. */
-interface Settled {
-  text: string;
-  id: number;
+/** The id of option `index`, which the input's `aria-activedescendant` names when it is highlighted. */
+export function suggestionId(listId: string, index: number): string {
+  return `${listId}-${index}`;
 }
 
 /** The trimmed text when it is one suggestions can be asked for, else null. */
-function askable(value: string): string | null {
+function askableText(value: string): string | null {
   const text = value.trim();
   return text.length >= LIMITS.artistSuggestionMinLength && text.length <= LIMITS.artistNameMaxLength ? text : null;
-}
-
-function announcement(answer: ArtistSuggestionsResponse): string {
-  const count = answer.artists.length;
-  if (count === 0) return "No suggestions";
-  if (isMusicBrainzAnswer(answer.artists)) {
-    return `Nothing on setlist.fm by that name. ${counted(count, "close match", "close matches")}`;
-  }
-  return counted(count, "suggestion", "suggestions");
 }
 
 function listOf(answer: ArtistSuggestionsResponse): SuggestionsView {
@@ -47,14 +36,22 @@ function listOf(answer: ArtistSuggestionsResponse): SuggestionsView {
     : { kind: "list", artists: answer.artists, musicBrainz: isMusicBrainzAnswer(answer.artists) };
 }
 
-function suggestionsKey(text: string) {
-  return ["artist-suggestions", text] as const;
+interface ViewFacts {
+  open: boolean;
+  answer: ArtistSuggestionsResponse | undefined;
+  failed: boolean;
+  /** What showed when the text last changed. */
+  carried: SuggestionsView;
+  looking: boolean;
 }
 
-/** The highlighted option, tied to the list it was highlighted in. */
-interface Highlight {
-  artists: ArtistSuggestion[];
-  index: number;
+/** What the popup shows: the answer, else the list still on screen, else "Looking…". */
+function viewOf({ open, answer, failed, carried, looking }: ViewFacts): SuggestionsView {
+  if (!open) return CLOSED;
+  if (answer !== undefined) return listOf(answer);
+  if (failed) return CLOSED;
+  if (carried.kind === "list") return carried;
+  return looking ? LOOKING : CLOSED;
 }
 
 interface ArtistSuggestions {
@@ -76,27 +73,26 @@ interface ArtistSuggestions {
  * search's name, and nothing is asked until the Visitor edits it.
  */
 export function useArtistSuggestions(resetKey: string): ArtistSuggestions {
-  const api = useApi();
-  const queryClient = useQueryClient();
-  const announce = useAnnounce();
-  const [settled, setSettled] = useState<Settled | null>(null);
-  const [waiting, setWaiting] = useState(false);
+  const settledText = useSettledText(resetKey);
+  const { settled, waiting } = settledText;
+  const { answer, failed, fetching, mayAsk } = useSuggestionsAnswer(settled?.text ?? null);
   const [open, setOpen] = useState(false);
-  const [highlight, setHighlight] = useState<Highlight | null>(null);
   // What showed when the text last changed: a list stays until the next answer replaces it, and
   // "Looking…" stays through the pause instead of flickering.
   const [carried, setCarried] = useState<SuggestionsView>(CLOSED);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const nextId = useRef(0);
-  const blockedUntil = useRef(0);
-  const handledErrorAt = useRef(0);
-  const announcedId = useRef(-1);
+
+  const view = viewOf({ open, answer, failed, carried, looking: fetching || (waiting && carried.kind === "looking") });
+  const highlight = useHighlight(view.kind === "list" ? view.artists : null);
+  useAnnouncedAnswer(answer, settled?.id, open);
+
+  function close() {
+    setOpen(false);
+    highlight.clear();
+  }
 
   function reset() {
-    setSettled(null);
-    setWaiting(false);
-    setOpen(false);
-    setHighlight(null);
+    settledText.clear();
+    close();
     setCarried(CLOSED);
   }
 
@@ -105,122 +101,55 @@ export function useArtistSuggestions(resetKey: string): ArtistSuggestions {
     setShownKey(resetKey);
     reset();
   }
-  // A pause still running for the old name (or a field that is going away) asks for nothing.
-  useEffect(() => () => clearTimeout(timer.current), [resetKey]);
-
-  // Leaving the text (a new key, or no key) aborts its request, since the signal is passed on.
-  const query = useQuery({
-    queryKey: suggestionsKey(settled?.text ?? ""),
-    queryFn: ({ queryKey: [, name], signal }) => api.suggestArtists(name, signal),
-    enabled: settled !== null,
-  });
-  const answer = settled === null ? undefined : query.data;
-  // A failed text asked again shows "Looking…" while it is retried.
-  const failed = settled !== null && query.isError && !query.isFetching;
-
-  let view: SuggestionsView = CLOSED;
-  if (open) {
-    if (answer !== undefined) view = listOf(answer);
-    else if (failed) view = CLOSED;
-    else if (carried.kind === "list") view = carried;
-    else if ((settled !== null && query.isFetching) || (waiting && carried.kind === "looking")) view = LOOKING;
-  }
-  // A highlight made in an earlier list that is still showing while the next answer is awaited
-  // doesn't carry over to the new list: the Visitor never saw that option highlighted.
-  const shownHighlight = view.kind === "list" && highlight !== null && highlight.artists === view.artists ? highlight.index : null;
-
-  // Only a failure that just happened starts a wait, not one kept in the cache from earlier.
-  const error = settled === null ? null : query.error;
-  const errorAt = query.errorUpdatedAt;
-  useEffect(() => {
-    if (error === null || errorAt <= handledErrorAt.current) return;
-    handledErrorAt.current = errorAt;
-    if (error instanceof ApiCallError && error.code === "RATE_LIMITED" && error.retryAfterSeconds !== undefined) {
-      blockedUntil.current = Date.now() + error.retryAfterSeconds * 1000;
-    }
-  }, [error, errorAt]);
-
-  const settledId = settled?.id;
-  useEffect(() => {
-    if (answer !== undefined && settledId !== undefined && open && announcedId.current !== settledId) {
-      announcedId.current = settledId;
-      announce(announcement(answer));
-    }
-  }, [answer, settledId, open, announce]);
 
   function stop() {
-    clearTimeout(timer.current);
+    settledText.cancel();
     reset();
   }
 
   function edited(previous: string, next: string) {
-    setHighlight(null);
+    highlight.clear();
     if (next.trim() === previous.trim()) return;
-    clearTimeout(timer.current);
-    setCarried(view.kind === "list" || view.kind === "looking" ? view : CLOSED);
-    setSettled(null);
-    const text = askable(next);
+    const text = askableText(next);
     if (text === null) {
       stop();
       return;
     }
+    setCarried(view.kind === "list" || view.kind === "looking" ? view : CLOSED);
     setOpen(true);
-    setWaiting(true);
-    timer.current = setTimeout(() => {
-      setWaiting(false);
-      // Asking again before a rate limit's wait is over would only be refused again, and a list
-      // for an earlier text would no longer match what the Visitor typed. A text answered earlier
-      // in the visit still shows its answer: that needs no request.
-      const answered = queryClient.getQueryData<ArtistSuggestionsResponse>(suggestionsKey(text)) !== undefined;
-      if (Date.now() < blockedUntil.current && !answered) {
-        setCarried(CLOSED);
-        return;
-      }
-      nextId.current += 1;
-      setSettled({ text, id: nextId.current });
-    }, LIMITS.artistSuggestionDebounceMs);
-  }
-
-  function move(step: 1 | -1, artists: ArtistSuggestion[]) {
-    const count = artists.length;
-    const index = shownHighlight === null ? (step === 1 ? 0 : count - 1) : (shownHighlight + step + count) % count;
-    setHighlight({ artists, index });
+    // A list for an earlier text would no longer match what the Visitor typed, so a text that may
+    // not be asked about yet closes it.
+    settledText.settleLater(text, mayAsk, () => setCarried(CLOSED));
   }
 
   function keyDown(event: KeyboardEvent<HTMLInputElement>): ArtistSuggestion | null {
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
-        if (view.kind === "list") move(1, view.artists);
+        if (view.kind === "list") highlight.move(1, view.artists);
         else if (!open && answer !== undefined && answer.artists.length > 0) {
           setOpen(true);
-          setHighlight({ artists: answer.artists, index: 0 });
+          highlight.highlightFirst(answer.artists);
         }
         return null;
       case "ArrowUp":
         event.preventDefault();
-        if (view.kind === "list") move(-1, view.artists);
+        if (view.kind === "list") highlight.move(-1, view.artists);
         return null;
       case "Escape":
         // A search input's own Escape would clear the text; here it only closes the popup.
         event.preventDefault();
-        setOpen(false);
-        setHighlight(null);
+        close();
         return null;
       case "Enter": {
-        if (view.kind !== "list" || shownHighlight === null) return null;
+        if (view.kind !== "list" || highlight.index === null) return null;
         event.preventDefault();
-        return view.artists[shownHighlight] ?? null;
+        return view.artists[highlight.index] ?? null;
       }
       default:
         return null;
     }
   }
 
-  function blurred() {
-    setOpen(false);
-    setHighlight(null);
-  }
-
-  return { view, highlight: shownHighlight, edited, keyDown, blurred, stop };
+  return { view, highlight: highlight.index, edited, keyDown, blurred: close, stop };
 }
