@@ -516,6 +516,36 @@ describe("when suggestions are asked for", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
+  it("AC-5: during a retry wait, going back to a text answered earlier shows its answer again without a request", async () => {
+    const tooMany = new ApiCallError({
+      code: "RATE_LIMITED", message: "Too many suggestions from here.", hint: "Wait a moment, then type again.", retryAfterSeconds: 30,
+    });
+    const suggestions = controlledSuggestions();
+    const { user } = open({ suggestArtists: suggestions.suggestArtists });
+    const announcements = recordAnnouncements();
+    await user.type(combobox(), "arct");
+    await wait(300);
+    await suggestions.resolve(0, arctSuggestions());
+    await waitFor(() => expectOptions(ARCT_OPTIONS));
+
+    await user.type(combobox(), "i");
+    await wait(300);
+    await suggestions.reject(1, tooMany);
+    await wait(50);
+    expectPopupClosed();
+
+    await user.keyboard("{Backspace}");
+    await wait(300);
+    await waitFor(() => expectOptions(ARCT_OPTIONS));
+    expect(combobox().value).toBe("arct");
+    expect(screen.getByRole("listbox")).not.toBeNull();
+    expect(combobox().getAttribute("aria-expanded")).toBe("true");
+    expectHighlight(null);
+    await wait(1000);
+    expect(suggestions.calls.map((c) => c.name)).toEqual(["arct", "arcti"]);
+    await waitFor(() => expect(announcements).toEqual(["3 suggestions", "3 suggestions"]));
+  });
+
   it("AC-6: Search still searches during the retry wait", async () => {
     const tooMany = new ApiCallError({
       code: "RATE_LIMITED", message: "Too many suggestions from here.", hint: "Wait a moment, then type again.", retryAfterSeconds: 30,
