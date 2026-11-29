@@ -94,13 +94,12 @@ describe("Artist suggestions over HTTP", () => {
     });
   });
 
-  it("AC-26: passes the caller's cancel signal to fetch", async () => {
+  it("AC-26: passes the caller's own cancel signal to fetch", async () => {
     const { fetch, sent } = fakeFetch(() => json(200, { artists: [] }));
     const controller = new AbortController();
     await createHttpApi({ fetch }).suggestArtists("xq", controller.signal);
-    expect(sent[0]?.signal?.aborted).toBe(false);
-    controller.abort();
-    expect(sent[0]?.signal?.aborted).toBe(true);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.signal).toBe(controller.signal);
   });
 
   it("AC-26: a MusicBrainz answer resolves with source musicbrainz", async () => {
@@ -146,6 +145,30 @@ describe("Artist suggestions over HTTP", () => {
       hint: "Try again in a minute.",
       retryAfterSeconds: undefined,
     });
+  });
+
+  it("AC-26: a 500 with an INTERNAL error body carries the server's code, message and hint, and no retry wait", async () => {
+    const { fetch } = fakeFetch(() =>
+      json(
+        500,
+        { error: { code: "INTERNAL", message: "Something broke while asking for suggestions.", hint: "Type again in a minute." } },
+        { "Retry-After": "30" },
+      ),
+    );
+    expect(await apiError(createHttpApi({ fetch }).suggestArtists("arct"))).toEqual({
+      code: "INTERNAL",
+      message: "Something broke while asking for suggestions.",
+      hint: "Type again in a minute.",
+      retryAfterSeconds: undefined,
+    });
+  });
+
+  it.each([
+    ["no error object", { message: "Too many requests" }],
+    ["an unknown code", { error: { code: "TEAPOT", message: "I'm a teapot." } }],
+  ])("AC-26: an error answer whose JSON body has %s fails with the INTERNAL client error", async (_why, body) => {
+    const { fetch } = fakeFetch(() => json(429, body, { "Retry-After": "30" }));
+    expect(await apiError(createHttpApi({ fetch }).suggestArtists("arct"))).toEqual(DRIFTED);
   });
 
   it.each([

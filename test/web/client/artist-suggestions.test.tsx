@@ -2,7 +2,9 @@
 // when stale, cached for the visit, silent on failure), the popup's states, keyboard and pointer
 // use, picking a suggestion, the candidates screen, and the Setlist list of an Artist setlist.fm
 // doesn't know.
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { LoaderCircle } from "lucide-react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiCallError } from "../../../src/web/client/api/index.js";
 import type { ArtistSetlistsResponse, ArtistSuggestionsResponse, ArtistsResponse } from "../../../src/web/shared/index.js";
@@ -67,6 +69,39 @@ function open(answers: Partial<Parameters<typeof fakeApi>[0]> = {}, path = "/") 
   return { api, ...opened };
 }
 
+/**
+ * Opens the app on a fake clock that only moves when the test moves it (no drift from real time),
+ * for pinning a timing edge to the millisecond. `waitFor` and user-event wait on a timer that never
+ * fires on it, so the test types with `typeOnStillClock` and moves time with `tick`.
+ */
+function openOnStillClock(answers: Partial<Parameters<typeof fakeApi>[0]> = {}, path = "/") {
+  vi.useFakeTimers();
+  const api = fakeApi(answers);
+  openApp(api, path, { fakeTimers: true });
+  return { api };
+}
+
+/** The Visitor's text in the Artist input becomes `text` at this instant (a keystroke, no time passing). */
+function typeOnStillClock(text: string): void {
+  const input = combobox();
+  act(() => {
+    input.focus();
+  });
+  fireEvent.change(input, { target: { value: text } });
+}
+
+/** Moves the still clock on by exactly `ms` and lets everything it releases reach the screen. */
+async function tick(ms: number): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+  for (let i = 0; i < 5; i += 1) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+}
+
 /** Moves the fake clock on and lets the answers it releases reach the screen. */
 async function wait(ms: number): Promise<void> {
   await act(async () => {
@@ -93,15 +128,30 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** The options are exactly these Artists, in this order: the name, then the disambiguation if any. */
+/**
+ * The options are exactly these Artists, in this order: the name on its own line, then the
+ * disambiguation (if any) on a line of its own below it, and nothing else.
+ */
 function expectOptions(expected: Array<[string, string?]>): void {
   const shown = options();
   expect(shown).toHaveLength(expected.length);
   expected.forEach(([name, disambiguation], index) => {
-    const pattern = disambiguation === undefined
-      ? new RegExp(`^${escapeRegExp(name)}$`)
-      : new RegExp(`^${escapeRegExp(name)}\\s*${escapeRegExp(disambiguation)}$`);
-    expect(normalise(shown[index]?.textContent)).toMatch(pattern);
+    const option = shown[index];
+    if (!option) throw new Error(`no option ${index}`);
+    if (disambiguation === undefined) {
+      expect(normalise(option.textContent)).toBe(name);
+      return;
+    }
+    // The option holds just these two texts (its own layout puts the second line below the first).
+    expect(normalise(option.textContent)).toMatch(new RegExp(`^${escapeRegExp(name)}\\s*${escapeRegExp(disambiguation)}$`));
+    // Two separate elements, the name first: the disambiguation is never run into the name's line.
+    const nameLine = getByLine(name, option);
+    const disambiguationLine = getByLine(disambiguation, option);
+    expect(nameLine).not.toBe(option);
+    expect(disambiguationLine).not.toBe(option);
+    expect(nameLine.contains(disambiguationLine)).toBe(false);
+    expect(disambiguationLine.contains(nameLine)).toBe(false);
+    expect(isBefore(nameLine, disambiguationLine)).toBe(true);
   });
 }
 
@@ -197,6 +247,20 @@ async function startWithArctList(extra: Partial<Parameters<typeof fakeApi>[0]> =
   return opened;
 }
 
+/** The drawing of an icon: its shapes' markup, whatever class, size or wrapper it carries. */
+function shapesOf(svg: Element | undefined): string[] {
+  return Array.from(svg?.children ?? []).map((shape) => shape.outerHTML);
+}
+
+/** The spinner icon's drawing (lucide's loader circle, the app's one loading icon). */
+function spinnerShapes(): string[] {
+  const holder = document.createElement("div");
+  holder.innerHTML = renderToStaticMarkup(<LoaderCircle />);
+  const shapes = shapesOf(holder.querySelector("svg") ?? undefined);
+  if (shapes.length === 0) throw new Error("the spinner icon draws nothing");
+  return shapes;
+}
+
 function never<T>(): Promise<T> {
   return deferred<T>().promise;
 }
@@ -261,6 +325,18 @@ describe("when suggestions are asked for", () => {
     expect(asked(api)).toEqual(["arct"]);
     await wait(1000);
     expect(asked(api)).toEqual(["arct"]);
+  });
+
+  it("AC-2: on a still clock, nothing is asked at 299 ms after the last keystroke and one request at 300 ms", async () => {
+    const { api } = openOnStillClock({ suggestArtists: byName({ arct: arctSuggestions }) });
+    typeOnStillClock("arct");
+    await tick(299);
+    expect(api.suggestArtists).not.toHaveBeenCalled();
+    await tick(1);
+    expect(asked(api)).toEqual(["arct"]);
+    await tick(5000);
+    expect(asked(api)).toEqual(["arct"]);
+    expectOptions(ARCT_OPTIONS);
   });
 
   it("AC-2: the request is for the trimmed text", async () => {
@@ -491,6 +567,30 @@ describe("when suggestions are asked for", () => {
     await waitFor(() => expect(options()).toHaveLength(3));
   });
 
+  it.each([
+    ["1 ms before 30 seconds", 29_999, ["arct"]],
+    ["exactly 30 seconds", 30_000, ["arct", "arcti"]],
+  ])("AC-6: on a still clock, a text that settles %s after a RATE_LIMITED with a 30 s retry wait is asked for only once the wait is over", async (_when, settlesAt, expected) => {
+    const suggestions = controlledSuggestions();
+    openOnStillClock({ suggestArtists: suggestions.suggestArtists });
+    typeOnStillClock("arct");
+    await tick(300);
+    expect(suggestions.calls.map((c) => c.name)).toEqual(["arct"]);
+    await suggestions.reject(0, new ApiCallError({
+      code: "RATE_LIMITED", message: "Too many suggestions from here.", hint: "Wait a moment, then type again.", retryAfterSeconds: 30,
+    }));
+    await tick(0);
+    const failedAt = Date.now();
+    expectPopupClosed();
+
+    // The next keystroke lands so that its text settles (300 ms later) at `settlesAt` after the failure.
+    await tick(settlesAt - 300);
+    typeOnStillClock("arcti");
+    await tick(300);
+    expect(Date.now() - failedAt).toBe(settlesAt);
+    expect(suggestions.calls.map((c) => c.name)).toEqual(expected);
+  });
+
   it("AC-6: an edit during the retry wait asks for nothing and leaves no list for an earlier text open", async () => {
     const tooMany = new ApiCallError({
       code: "RATE_LIMITED", message: "Too many suggestions from here.", hint: "Wait a moment, then type again.", retryAfterSeconds: 30,
@@ -597,10 +697,12 @@ describe("what the popup shows", () => {
     await user.type(combobox(), "arct");
     await wait(300);
     const line = await findByLine("Looking…");
-    const holder = line.querySelector("svg") ? line : line.parentElement;
-    const spinner = holder?.querySelector("svg");
-    expect(spinner?.getAttribute("aria-hidden")).toBe("true");
-    expect(spinner?.getAttribute("class") ?? "").toMatch(/\blucide-loader-circle\b/);
+    // One icon in the line, hidden from screen readers (the words say it), drawn as the spinner.
+    const icons = line.querySelectorAll("svg");
+    expect(icons).toHaveLength(1);
+    const [icon] = Array.from(icons);
+    expect(icon?.getAttribute("aria-hidden")).toBe("true");
+    expect(shapesOf(icon)).toEqual(spinnerShapes());
     expect(combobox().getAttribute("aria-expanded")).toBe("false");
     expect(options()).toEqual([]);
   });
@@ -666,6 +768,8 @@ describe("what the popup shows", () => {
     expect(note.closest("[role='option']")).toBeNull();
     expect(isBefore(combobox(), note)).toBe(true);
     expect(isBefore(note, listbox)).toBe(true);
+    // Directly above: nothing stands between the note and the list.
+    expect(note.nextElementSibling).toBe(listbox);
     expectOptions([["Radiohead", "English rock band"]]);
     expect(combobox().getAttribute("aria-expanded")).toBe("true");
     expectHighlight(null);
@@ -681,23 +785,25 @@ describe("what the popup shows", () => {
     expect(queryByLine("Looking…")).toBeNull();
   });
 
-  const FAILURES: Array<[string, unknown]> = [
-    ["RATE_LIMITED", new ApiCallError({
+  // Each test builds its own failure, so no error object is shared between tests.
+  const FAILURES: Array<[string, () => unknown]> = [
+    ["RATE_LIMITED", () => new ApiCallError({
       code: "RATE_LIMITED", message: "Too many suggestions from here.", hint: "Wait a moment, then type again.", retryAfterSeconds: 30,
     })],
-    ["UPSTREAM_UNAVAILABLE", new ApiCallError({
+    ["UPSTREAM_UNAVAILABLE", () => new ApiCallError({
       code: "UPSTREAM_UNAVAILABLE", message: "setlist.fm isn't answering right now.", hint: "Try again in a minute.",
     })],
-    ["INTERNAL", new ApiCallError({ code: "INTERNAL", message: "Something went wrong on our side.", hint: "Please try again in a minute." })],
-    ["NOT_FOUND", new ApiCallError({ code: "NOT_FOUND", message: "Page not found." })],
-    ["INVALID_INPUT", new ApiCallError({ code: "INVALID_INPUT", message: "That Artist name is too short." })],
-    ["a client error (no answer)", new ApiCallError({
+    ["INTERNAL", () => new ApiCallError({ code: "INTERNAL", message: "Something went wrong on our side.", hint: "Please try again in a minute." })],
+    ["NOT_FOUND", () => new ApiCallError({ code: "NOT_FOUND", message: "Page not found." })],
+    ["INVALID_INPUT", () => new ApiCallError({ code: "INVALID_INPUT", message: "That Artist name is too short." })],
+    ["a client error (no answer)", () => new ApiCallError({
       code: "UPSTREAM_UNAVAILABLE", message: "Playset isn't answering right now.", hint: "Check your connection and try again in a minute.",
     })],
-    ["a plain rejection", new Error("fake API: unexpected suggestArtists call")],
+    ["a plain rejection", () => new Error("fake API: unexpected suggestArtists call")],
   ];
 
-  it.each(FAILURES)("AC-11: a request failing with %s closes the popup silently and Search still works", async (_kind, error) => {
+  it.each(FAILURES)("AC-11: a request failing with %s closes the popup silently and Search still works", async (_kind, failure) => {
+    const error = failure();
     const suggestions = controlledSuggestions();
     const { api, user } = open({ suggestArtists: suggestions.suggestArtists, searchArtists: async () => arcticMonkeysCandidates() });
     const announcements = recordAnnouncements();
@@ -1094,6 +1200,31 @@ describe("pointer", () => {
     expect(api.searchArtists).not.toHaveBeenCalled();
   });
 
+  it("AC-19: tapping an option on a touch screen picks it", async () => {
+    const { api, user } = await startWithArctList({ getArtistSetlists: () => never<ArtistSetlistsResponse>() });
+    const option = screen.getByRole("option", { name: /^The Arctic Monkeys/ });
+    await user.pointer({ keys: "[TouchA]", target: option });
+    await waitFor(() => expect(currentUrl()).toBe(`/artists/${THE_ARCTIC_MONKEYS_MBID}`));
+    await screen.findByRole("heading", { level: 1, name: "The Arctic Monkeys" });
+    expect(api.searchArtists).not.toHaveBeenCalled();
+  });
+
+  it("AC-19: pressing on an option keeps focus in the input and the list open until the press ends, which picks it", async () => {
+    const { api, user } = await startWithArctList({ getArtistSetlists: () => never<ArtistSetlistsResponse>() });
+    const option = screen.getByRole("option", { name: /^The Arctic Monkeys/ });
+    // A real pointer presses before it releases: the press must not blur the input and close the list first.
+    await user.pointer({ keys: "[MouseLeft>]", target: option });
+    expect(document.activeElement).toBe(combobox());
+    expectOptions(ARCT_OPTIONS);
+    expect(combobox().getAttribute("aria-expanded")).toBe("true");
+    expect(currentUrl()).toBe("/");
+
+    await user.pointer({ keys: "[/MouseLeft]", target: option });
+    await waitFor(() => expect(currentUrl()).toBe(`/artists/${THE_ARCTIC_MONKEYS_MBID}`));
+    await screen.findByRole("heading", { level: 1, name: "The Arctic Monkeys" });
+    expect(api.searchArtists).not.toHaveBeenCalled();
+  });
+
   it("AC-19: clicking outside the input and popup closes it without a pick", async () => {
     const { api, user } = await startWithArctList();
     await user.click(screen.getByRole("heading", { level: 1, name: START_HEADING }));
@@ -1207,7 +1338,10 @@ describe("picking", () => {
     expect(normalise(document.body.textContent)).not.toContain("MusicBrainz");
   });
 
-  it("AC-21: after a MusicBrainz pick, a reload of the Setlist list carries no MusicBrainz origin", async () => {
+  // What this can prove: the MusicBrainz origin is not in the URL, so the same address opened afresh
+  // (a shared link, a new tab) carries none. A real browser reload keeps the page's history state;
+  // jsdom can't model that, and the MusicBrainz sentence would still be true after it.
+  it("AC-21: after a MusicBrainz pick, the Setlist list's URL opened afresh carries no MusicBrainz origin", async () => {
     const { user } = open({
       suggestArtists: byName({ "nordlys trio": nordlysTrioSuggestions }),
       getArtistSetlists: async () => nordlysTrioPage(),
